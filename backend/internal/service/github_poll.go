@@ -15,7 +15,7 @@ import (
 func (s *Service) scheduleGitHubPolls(ctx context.Context) error {
 	return s.transaction(ctx, func(tx pgx.Tx) error {
 		var acquired bool
-		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(728690106)").Scan(&acquired); err != nil || !acquired {
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", githubPollLock).Scan(&acquired); err != nil || !acquired {
 			return err
 		}
 		rows, err := many(ctx, tx, `SELECT to_jsonb(c) FROM configs c JOIN configs co ON co.id::text=c.data->>'connector_id' AND co.kind='connectors' WHERE c.kind='channels' AND c.data->>'enabled'='true' AND co.data->>'provider'='github' AND COALESCE(c.data->>'poll_interval_minutes','0') <> '0' ORDER BY COALESCE(c.data->>'poll_last_attempt_at',''),c.id LIMIT 1000 FOR UPDATE OF c`)

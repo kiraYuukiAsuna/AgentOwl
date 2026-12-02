@@ -11,7 +11,7 @@ import (
 func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	c, e := platform.LoadConfig()
+	c, e := platform.LoadMigrateConfig()
 	if e != nil {
 		slog.Error("configuration", "error", e)
 		os.Exit(1)

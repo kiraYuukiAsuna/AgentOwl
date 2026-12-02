@@ -4,11 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -165,28 +162,6 @@ func TestGitHubPollIncrementalAndFailure(t *testing.T) {
 	}
 	if before != after {
 		t.Fatal("failed poll advanced cursor")
-	}
-}
-
-// The opt-in Postman simulation drives the actual GitHub client and poll path.
-func TestGitHubPollPostmanSimulation(t *testing.T) {
-	base := os.Getenv("AGENTOWL_POSTMAN_GITHUB_URL")
-	if base == "" {
-		t.Skip("AGENTOWL_POSTMAN_GITHUB_URL required")
-	}
-	if !strings.HasPrefix(base, "http://127.0.0.1:") {
-		t.Fatal("simulation must use loopback")
-	}
-	s, _ := testService(t)
-	ctx := context.Background()
-	now := time.Now().UTC().Truncate(time.Second)
-	connector := supportConfig(t, s, "connectors", Data{"provider": "github", "owner": "owner", "repo": "repo", "base_url": base}, nil)
-	channel := supportConfig(t, s, "channels", Data{"connector_id": connector, "external_id": "owner/repo", "enabled": true, "poll_interval_minutes": 5, "poll_started_at": now.Add(-10 * time.Minute).Format(time.RFC3339), "poll_cursor": now.Add(-5 * time.Minute).Format(time.RFC3339), "poll_repository": "owner/repo"}, nil)
-	if err := s.pollGitHubChannel(ctx, Data{"channel_id": channel, "version": 1}); err != nil {
-		t.Fatal(err)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM ingest_events WHERE connector_id=$1", connector); n != 2 {
-		t.Fatal(fmt.Sprintf("expected simulated issue and comment, got %d", n))
 	}
 }
 

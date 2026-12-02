@@ -1,11 +1,7 @@
-FROM node:24-alpine AS dependencies
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
-
-FROM node:24-alpine AS builder
-WORKDIR /app
-COPY --from=dependencies /app/node_modules ./node_modules
 COPY . .
 ARG API_INTERNAL_URL=http://api:8080
 ENV API_INTERNAL_URL=$API_INTERNAL_URL NEXT_TELEMETRY_DISABLED=1

@@ -28,8 +28,8 @@ const operationEventTypes: Record<string, true> = { updated: true, claim: true, 
 export function caseEventCategory(type?: string | null, actorId?: string | null): ActivityCategory {
   if (type === "source_updated") return { label: "用户消息", tone: "user" };
   if (type === "feedback") return { label: "用户反馈", tone: "feedback" };
-  if ((type && systemEventTypes[type]) || actorId?.startsWith("system")) return { label: "系统状态", tone: "system" };
   if (type && platformEventTypes[type]) return { label: "平台状态", tone: "platform" };
+  if ((type && systemEventTypes[type]) || actorId?.startsWith("system")) return { label: "系统状态", tone: "system" };
   if (type && operationEventTypes[type]) return { label: "人工操作", tone: "operation" };
   return { label: "操作记录", tone: "operation" };
 }

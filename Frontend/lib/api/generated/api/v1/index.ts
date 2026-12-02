@@ -4,8 +4,6 @@
 // @ts-ignore
 import { AdmissionDecisionsRequestBuilderNavigationMetadata, AdmissionDecisionsRequestBuilderRequestsMetadata, type AdmissionDecisionsRequestBuilder } from './admissionDecisions/index.js';
 // @ts-ignore
-import { AdmissionRulesRequestBuilderNavigationMetadata, AdmissionRulesRequestBuilderRequestsMetadata, type AdmissionRulesRequestBuilder } from './admissionRules/index.js';
-// @ts-ignore
 import { ApprovalsRequestBuilderNavigationMetadata, ApprovalsRequestBuilderRequestsMetadata, type ApprovalsRequestBuilder } from './approvals/index.js';
 // @ts-ignore
 import { ArtifactsRequestBuilderNavigationMetadata, type ArtifactsRequestBuilder } from './artifacts/index.js';
@@ -62,10 +60,6 @@ export interface V1RequestBuilder extends BaseRequestBuilder<V1RequestBuilder> {
      * The admissionDecisions property
      */
     get admissionDecisions(): AdmissionDecisionsRequestBuilder;
-    /**
-     * The admissionRules property
-     */
-    get admissionRules(): AdmissionRulesRequestBuilder;
     /**
      * The approvals property
      */
@@ -170,10 +164,6 @@ export const V1RequestBuilderNavigationMetadata: Record<Exclude<keyof V1RequestB
     admissionDecisions: {
         requestsMetadata: AdmissionDecisionsRequestBuilderRequestsMetadata,
         navigationMetadata: AdmissionDecisionsRequestBuilderNavigationMetadata,
-    },
-    admissionRules: {
-        requestsMetadata: AdmissionRulesRequestBuilderRequestsMetadata,
-        navigationMetadata: AdmissionRulesRequestBuilderNavigationMetadata,
     },
     approvals: {
         requestsMetadata: ApprovalsRequestBuilderRequestsMetadata,

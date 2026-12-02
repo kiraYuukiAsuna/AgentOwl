@@ -8,9 +8,11 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime"
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -85,7 +87,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/dashboard", func(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, r, func() (service.Data, error) { return s.S.Dashboard(r.Context(), actor(r)) })
 	})
-	for _, name := range []string{"cases", "knowledge", "knowledge-sources", "connectors", "channels", "repositories", "runtime-machines", "policies", "owner-routes", "principals", "identity-bindings", "admission-rules", "approvals", "development-tasks", "audit-events", "external-operations", "jobs"} {
+	for _, name := range []string{"cases", "knowledge", "knowledge-sources", "connectors", "channels", "repositories", "runtime-machines", "policies", "owner-routes", "principals", "identity-bindings", "approvals", "development-tasks", "audit-events", "external-operations", "jobs"} {
 		resource := name
 		api.HandleFunc("GET /api/v1/"+resource, func(w http.ResponseWriter, r *http.Request) {
 			s.respond(w, r, func() (service.Data, error) { return s.S.List(r.Context(), actor(r), resource, r.URL.Query()) })
@@ -400,6 +402,54 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	s.setSession(w, token)
 	http.Redirect(w, r, s.S.Config.PublicURL+"/", http.StatusSeeOther)
 }
+func (s *Server) settingsRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /api/v1/settings/model", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.GetModelSettings(r.Context(), actor(r)) })
+	})
+	m.HandleFunc("PUT /api/v1/settings/model", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			v, err := s.S.SaveModelSettings(r.Context(), tx, a, b)
+			return v, 200, err
+		})
+	})
+	m.HandleFunc("GET /api/v1/settings/execution", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.GetExecutionSettings(r.Context(), actor(r)) })
+	})
+	m.HandleFunc("PUT /api/v1/settings/execution", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			v, err := s.S.SaveExecutionSettings(r.Context(), tx, a, b)
+			return v, 200, err
+		})
+	})
+}
+
+func (s *Server) caseAttachment(w http.ResponseWriter, r *http.Request) {
+	index, e := strconv.Atoi(r.PathValue("index"))
+	if e != nil || index < 0 {
+		problem(w, r, service.Fail(422, "invalid_attachment_index", "附件索引无效"))
+		return
+	}
+	version, e := strconv.ParseInt(r.URL.Query().Get("expected_version"), 10, 64)
+	if e != nil || version < 1 {
+		problem(w, r, service.Fail(422, "attachment_version_required", "必须提供有效的 expected_version，请刷新问题后重试"))
+		return
+	}
+	content, e := s.S.ReadCaseAttachment(r.Context(), actor(r), r.PathValue("id"), index, version)
+	if e != nil {
+		problem(w, r, e)
+		return
+	}
+	w.Header().Set("Content-Type", content.MediaType)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": content.Filename}))
+	w.Header().Set("Content-Length", strconv.Itoa(len(content.Bytes)))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
+	w.Header().Set("Cache-Control", "private, no-store")
+	w.Header().Set("X-AgentOwl-Case-Version", strconv.FormatInt(content.Version, 10))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(content.Bytes)
+}
+
 func (s *Server) download(w http.ResponseWriter, r *http.Request) {
 	a, e := s.S.Get(r.Context(), s.S.DB, actor(r), "artifacts", r.PathValue("id"))
 	if e != nil {
@@ -496,28 +546,13 @@ func (s *Server) InternalHandler() http.Handler {
 			problem(w, r, service.Forbidden)
 			return
 		}
-		if protocol := r.URL.Query().Get("protocol"); protocol != "" && protocol != "1" {
-			if protocol == "3" {
-				s.respond(w, r, func() (service.Data, error) {
-					return s.S.RunnerContextPage(r.Context(), r.PathValue("run_id"), r.PathValue("id"), r.URL.Query().Get("cursor"))
-				})
-				return
-			}
-			if protocol != "2" {
-				problem(w, r, service.Fail(422, "protocol_version", "不支持的引用协议"))
-				return
-			}
-			s.respond(w, r, func() (service.Data, error) {
-				return s.S.TaskInputPage(r.Context(), r.PathValue("run_id"), r.PathValue("id"), r.URL.Query().Get("cursor"))
-			})
+		if r.URL.Query().Get("protocol") != "3" {
+			problem(w, r, service.Fail(422, "protocol_version", "不支持的引用协议"))
 			return
 		}
-		body, e := s.S.RunnerContextRef(r.Context(), r.PathValue("run_id"), r.PathValue("id"))
-		if e != nil {
-			problem(w, r, e)
-			return
-		}
-		write(w, 200, service.Data{"body": body})
+		s.respond(w, r, func() (service.Data, error) {
+			return s.S.RunnerContextPage(r.Context(), r.PathValue("run_id"), r.PathValue("id"), r.URL.Query().Get("cursor"))
+		})
 	})
 	return s.middleware(m)
 }

@@ -10,12 +10,9 @@ import (
 
 // Recovery only inspects stable operation IDs; it never invents a replacement write.
 func (s *Service) maintenance(ctx context.Context) error {
-	if err := s.backfillTaskRuntime(ctx); err != nil {
-		return err
-	}
 	return s.transaction(ctx, func(tx pgx.Tx) error {
 		var acquired bool
-		if e := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(728690105)").Scan(&acquired); e != nil || !acquired {
+		if e := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", maintenanceLock).Scan(&acquired); e != nil || !acquired {
 			return e
 		}
 		runs, e := many(ctx, tx, "SELECT to_jsonb(r) FROM run_attempts r WHERE status IN ('queued','running','collecting','outcome_unknown') AND updated_at<now()-interval '15 seconds' ORDER BY updated_at LIMIT 100")

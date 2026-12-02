@@ -23,7 +23,6 @@ jobs:
           --health-interval 5s --health-timeout 3s --health-retries 20
     env:
       AGENTOWL_TEST_DATABASE_URL: postgres://agentowl_test:local-ci-only@127.0.0.1:5432/agentowl_test?sslmode=disable
-      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
@@ -33,14 +32,12 @@ jobs:
           cache-dependency-path: backend/go.sum
       - uses: actions/setup-node@v4
         with:
-          node-version: "26"
+          node-version: "24"
           cache: npm
           cache-dependency-path: Frontend/package-lock.json
-      - uses: actions/setup-dotnet@v4
+      - uses: microsoft/setup-kiota@v0.6.0
         with:
-          dotnet-version: "10.0.x"
-      - name: Install pinned Kiota
-        run: dotnet tool install Microsoft.OpenApi.Kiota --version 1.36.1 --tool-path .cache/tools
+          version: "1.36.1"
       - name: Install dependencies
         run: make bootstrap
       - name: Validate implementation and generated artifacts

@@ -145,7 +145,7 @@ func TestUnifiedPolicyMigrationPreservesIdentityAndDoesNotAuthorize(t *testing.T
 			ctx := context.Background()
 			_, ch := supportLarkFixture(t, s)
 			id := ID()
-			_, err := s.DB.Exec(ctx, `UPDATE system_settings SET data=jsonb_build_object('mode',$1::text) WHERE name='admission'`, mode)
+			_, err := s.DB.Exec(ctx, `INSERT INTO system_settings(name,data) VALUES('admission',jsonb_build_object('mode',$1::text)) ON CONFLICT(name) DO UPDATE SET data=EXCLUDED.data`, mode)
 			if err != nil {
 				t.Fatal(err)
 			}

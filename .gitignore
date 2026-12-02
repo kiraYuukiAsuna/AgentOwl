@@ -12,3 +12,6 @@ coverage/
 *.tsbuildinfo
 .DS_Store
 bin/
+draft_*_folder/
+Frontend/lib/api/.kiota-check.*
+deploy/.agentowl-restore-*

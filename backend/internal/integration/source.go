@@ -42,9 +42,6 @@ type GitHubSource struct{ Client *GitHubClient }
 
 func (s LarkSource) Parse(h http.Header, b []byte) (SourceInbound, error) {
 	in, e := s.Client.ParseWebhook(h, b)
-	if e != nil {
-		in, e = s.Client.ParseCardAction(h, b)
-	}
 	return SourceInbound{Event: in.Event, Card: in.CardAction, Challenge: in.Challenge, Ignored: in.Ignored}, e
 }
 func (s GitHubSource) Parse(h http.Header, b []byte) (SourceInbound, error) {

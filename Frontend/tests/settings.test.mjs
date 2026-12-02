@@ -435,49 +435,85 @@ test("changing policy kind or mode clears no-longer-applicable draft fields", ()
 
 
 test("task creation shares policy modes with scoped checkbox fields and no execution budgets", () => {
-  const values = {name:"Create fixes",kind:"create_task",mode:"auto",channelId:"channel",repositoryId:"repo",sponsorPrincipalId:"developer",condition:"reproducible defects",allowedPaths:["src"],senderTypes:["human","bot"]};
-  expectFields(fieldKeys("policies",values), ["channelId","repositoryId","sponsorPrincipalId","condition","allowedPaths","senderTypes","followupMode"], ["channelIds","repositoryIds","maxFiles","maxTokens","maxSeconds","requireTests"]);
-  const payload = settingPayload("policies",values);
-  assert.deepEqual(payload.allowedPaths,["src"]);
-  assert.equal(payload.allowBot,true);
-  assert.ok(!Object.hasOwn(payload,"maxTokens"));
-  assert.throws(() => settingPayload("policies",{...values,allowedPaths:[]}));
-  assert.throws(() => settingPayload("policies",{...values,senderTypes:[]}));
-  assert.deepEqual(changeSettingValue("policies",values,"repositoryId","other").allowedPaths,[]);
-  const switched = changeSettingValue("policies",values,"kind","publish_pr");
-  assert.ok(!Object.hasOwn(switched,"sponsorPrincipalId"));
-  assert.ok(!Object.hasOwn(switched,"condition"));
+  const values = {
+    name: "Create fixes",
+    kind: "create_task",
+    mode: "auto",
+    channelId: "channel",
+    repositoryId: "repo",
+    sponsorPrincipalId: "developer",
+    condition: "reproducible defects",
+    allowedPaths: ["src"],
+    senderTypes: ["human", "bot"],
+  };
+  expectFields(
+    fieldKeys("policies", values),
+    ["channelId", "repositoryId", "sponsorPrincipalId", "condition", "allowedPaths", "senderTypes", "followupMode"],
+    ["channelIds", "repositoryIds", "maxFiles", "maxTokens", "maxSeconds", "requireTests"],
+  );
+  const payload = settingPayload("policies", values);
+  assert.deepEqual(payload.allowedPaths, ["src"]);
+  assert.equal(payload.allowBot, true);
+  assert.ok(!Object.hasOwn(payload, "maxTokens"));
+  assert.throws(() => settingPayload("policies", { ...values, allowedPaths: [] }));
+  assert.throws(() => settingPayload("policies", { ...values, senderTypes: [] }));
+  assert.deepEqual(changeSettingValue("policies", values, "repositoryId", "other").allowedPaths, []);
+  const switched = changeSettingValue("policies", values, "kind", "publish_pr");
+  assert.ok(!Object.hasOwn(switched, "sponsorPrincipalId"));
+  assert.ok(!Object.hasOwn(switched, "condition"));
 });
 
 test("policy expiration converts local date selection into a precise server timestamp", () => {
-  const payload = settingPayload("policies",{name:"temporary",kind:"plan",mode:"manual",expiresAt:"2030-01-01T12:30"});
-  assert.equal(payload.expiresAt,new Date("2030-01-01T12:30").toISOString());
-  assert.throws(() => settingPayload("policies",{name:"bad",kind:"plan",mode:"manual",expiresAt:"bad date"}));
+  const payload = settingPayload("policies", { name: "temporary", kind: "plan", mode: "manual", expiresAt: "2030-01-01T12:30" });
+  assert.equal(payload.expiresAt, new Date("2030-01-01T12:30").toISOString());
+  assert.throws(() => settingPayload("policies", { name: "bad", kind: "plan", mode: "manual", expiresAt: "bad date" }));
 });
-
 
 test("automatic policies reject zero limits instead of silently replacing them", () => {
-  assert.throws(() => settingPayload("policies",{name:"auto",kind:"plan",mode:"auto",maxTokens:0}));
+  assert.throws(() => settingPayload("policies", { name: "auto", kind: "plan", mode: "auto", maxTokens: 0 }));
 });
-
 
 test("deny task creation only asks for the scope it enforces", () => {
-  const values={name:"No tasks",kind:"create_task",mode:"deny",channelId:"channel",repositoryId:"repo"};
-  expectFields(fieldKeys("policies",values),["channelId","repositoryId"],["condition","sponsorPrincipalId","allowedPaths","senderTypes","followupMode","maxTokens"]);
-  assert.doesNotThrow(()=>settingPayload("policies",values));
+  const values = { name: "No tasks", kind: "create_task", mode: "deny", channelId: "channel", repositoryId: "repo" };
+  expectFields(
+    fieldKeys("policies", values),
+    ["channelId", "repositoryId"],
+    ["condition", "sponsorPrincipalId", "allowedPaths", "senderTypes", "followupMode", "maxTokens"],
+  );
+  assert.doesNotThrow(() => settingPayload("policies", values));
 });
 
-
 test("every approval policy has a notification switch and optional internal channel", () => {
-  for (const kind of ["create_task","reply_send","knowledge_publish","plan","edit","test","review","publish_pr"]) {
-    for (const mode of ["manual","auto","deny"]) {
-      const keys=fieldKeys("policies",{kind,mode});
-      assert.ok(keys.has("notificationEnabled"));assert.ok(keys.has("notificationChannelId"));
-      assert.ok(!fieldKeys("policies",{kind,mode,notificationEnabled:false}).has("notificationChannelId"));
+  for (const kind of ["create_task", "reply_send", "knowledge_publish", "plan", "edit", "test", "review", "publish_pr"]) {
+    for (const mode of ["manual", "auto", "deny"]) {
+      const keys = fieldKeys("policies", { kind, mode });
+      assert.ok(keys.has("notificationEnabled"));
+      assert.ok(keys.has("notificationChannelId"));
+      assert.ok(!fieldKeys("policies", { kind, mode, notificationEnabled: false }).has("notificationChannelId"));
     }
   }
-  const base={name:"knowledge",kind:"knowledge_publish",mode:"manual"};
-  assert.equal(settingPayload("policies",base).notificationEnabled,true);
-  assert.equal(settingPayload("policies",{...base,notificationEnabled:false}).notificationEnabled,false);
-  assert.equal(settingPayload("policies",{...base,notificationChannelId:"internal"}).notificationChannelId,"internal");
+  const base = { name: "knowledge", kind: "knowledge_publish", mode: "manual" };
+  assert.equal(settingPayload("policies", base).notificationEnabled, true);
+  assert.equal(settingPayload("policies", { ...base, notificationEnabled: false }).notificationEnabled, false);
+  assert.equal(settingPayload("policies", { ...base, notificationChannelId: "internal" }).notificationChannelId, "internal");
+});
+
+test("channels can bind and clear an optional code repository for Q&A", () => {
+  expectFields(fieldKeys("channels", { connectorId: "feishu-1" }), ["repositoryId"], []);
+  const bound = settingPayload("channels", {
+    name: "Support group",
+    connectorId: "feishu-1",
+    externalId: "oc_group",
+    repositoryId: "repo-1",
+  }, connectors);
+  assert.equal(bound.repositoryId, "repo-1");
+
+  const cleared = settingPayload("channels", {
+    name: "Support group",
+    connectorId: "feishu-1",
+    externalId: "oc_group",
+    repositoryId: "",
+  }, connectors);
+  assert.ok(Object.hasOwn(cleared, "repositoryId"));
+  assert.equal(cleared.repositoryId, "");
 });

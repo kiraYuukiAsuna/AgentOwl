@@ -7,21 +7,21 @@ import { Switch } from "radix-ui";
 import { AlertTriangle, Check, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api, useMe } from "@/lib/api/client";
-import type { ExecutionSettings, ModelSettings, RunnerCapabilities } from "@/lib/api/generated/models";
+import type { ExecutionSettings, ModelSettings } from "@/lib/api/generated/models";
 import { hasRole } from "@/lib/access";
 import {
   changeResourceLimits,
+  describeRuntimeMachines,
   executionFields,
   executionFormValues,
   executionSettingsPayload,
-  executionRuntimeIssue,
   modelFormValues,
   modelSettingsPayload,
   settingsValidationMessage,
   runtimeHostKnown,
-  cgroupRuntimeLabel,
   type ExecutionFormValues,
   type ModelFormValues,
+  type RuntimeMachineView,
 } from "@/lib/settings-runtime";
 import { cn } from "@/lib/utils";
 import { ErrorState, Loading, Panel, reportError } from "@/components/common";
@@ -148,43 +148,79 @@ export function ExecutionSettingsPanel() {
 }
 
 function ExecutionRuntime({ settings, refresh }: { settings: ExecutionSettings; refresh: () => void }) {
-  const machines = settings.runtime?.machines;
-  return <Panel title="运行机器状态" action={<Button type="button" variant="ghost" size="sm" onClick={refresh}><RefreshCw className="size-3.5" />刷新</Button>}>
-    <div className="divide-y divide-border">
-      {machines?.length ? machines.map((runtime) => <RuntimeMachineStatus key={runtime.id ?? runtime.name} runtime={runtime} />) : <RuntimeMachineStatus runtime={settings.runtime} />}
-    </div>
-  </Panel>;
+  const views = describeRuntimeMachines(settings.runtime);
+  return (
+    <Panel
+      title="运行机器状态"
+      action={
+        <Button type="button" variant="ghost" size="sm" onClick={refresh}>
+          <RefreshCw className="size-3.5" />
+          刷新
+        </Button>
+      }
+    >
+      <div className="divide-y divide-border">
+        {views.map((view) => (
+          <RuntimeMachineStatus key={view.key} view={view} />
+        ))}
+      </div>
+    </Panel>
+  );
 }
 
-function RuntimeMachineStatus({ runtime }: { runtime?: RunnerCapabilities | null }) {
-  const connected = runtime?.reachable === true;
-  const ready = connected && runtime?.ready === true;
-  const hostKnown = runtimeHostKnown(runtime);
-  const issue = executionRuntimeIssue(runtime);
-  const status = !connected ? "未连接" : ready ? "已就绪" : runtime?.ready === false ? "未就绪" : "检查中";
-  const capability = (value: boolean | null | undefined, yes: string, no: string) => value === true ? yes : value === false ? no : "待确认";
-  return <div className="space-y-4 p-5">
-      <div className="flex flex-wrap items-center gap-3">{runtime?.name && <h3 className="text-sm font-medium">{runtime.name}</h3>}<span className={cn("rounded-md px-2.5 py-1 text-xs font-medium", ready ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800")}>{status}</span></div>
-      {connected ? <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
-        {[
-          ["Rootless 容器环境", capability(hostKnown ? runtime?.rootless : undefined, "已就绪", "未通过")],
-          ["运行盘与目录", capability(hostKnown ? runtime?.filesystemReady : undefined, "已就绪", "需检查")],
-          ["CPU / 内存 / 进程限制", capability(hostKnown ? runtime?.supportsResourceLimits : undefined, "支持", "不支持")],
-          ["执行配置", capability(runtime?.settingsConfigured, "已同步", "未同步")],
-          ["模型接口", capability(runtime?.modelConfigured, "已启用", "未就绪")],
-          ["正在运行", `${runtime?.activeRuns ?? "—"} 个任务`],
-        ].map(([key, value]) => <div key={key}><dt className="text-muted-foreground">{key}</dt><dd className="mt-1.5 font-medium">{value}</dd></div>)}
-      </dl> : <Link href="/settings/runtimeMachines" className="text-sm text-primary hover:underline">管理运行机器</Link>}
-      {connected && <p className="text-sm leading-6 text-muted-foreground">资源模式：{runtime?.resourceLimits === "disabled" ? "未启用 CPU / 内存 / 进程限制" : runtime?.resourceLimits === "required" ? "启用资源限制" : "待确认"}；并发上限 {runtime?.maxConcurrent ?? "—"} 个任务。{cgroupRuntimeLabel(runtime)}。</p>}
-      {connected && <dl className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-3">
-        {[
-          ["网络", runtime?.networkMode === "bridge" ? "可联网" : runtime?.networkMode === "none" ? "离线" : "待确认"],
-          ["根文件系统", capability(runtime?.readOnlyRootfs, "只读", "可写")],
-          ["测试目录", capability(runtime?.testWorkspaceWritable, "临时副本可写", "只读")],
-        ].map(([key, value]) => <div key={key}><dt className="text-muted-foreground">{key}</dt><dd className="mt-1.5 font-medium">{value}</dd></div>)}
-      </dl>}
-      {issue && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">{issue.message}{issue.modelLink && <Link href="/settings/model" className="ml-2 font-medium underline underline-offset-4">去配置模型</Link>}</p>}
-    </div>;
+function RuntimeMachineStatus({ view }: { view: RuntimeMachineView }) {
+  return (
+    <div className="space-y-4 p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        {view.name && <h3 className="text-sm font-medium">{view.name}</h3>}
+        <span
+          className={cn(
+            "rounded-md px-2.5 py-1 text-xs font-medium",
+            view.ready ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800",
+          )}
+        >
+          {view.status}
+        </span>
+      </div>
+      {view.connected ? (
+        <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
+          {view.capabilities.map(([key, value]) => (
+            <div key={key}>
+              <dt className="text-muted-foreground">{key}</dt>
+              <dd className="mt-1.5 font-medium">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <Link href="/settings/runtimeMachines" className="text-sm text-primary hover:underline">
+          管理运行机器
+        </Link>
+      )}
+      {view.resourceSummary && (
+        <p className="text-sm leading-6 text-muted-foreground">{view.resourceSummary}</p>
+      )}
+      {view.connected && (
+        <dl className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-3">
+          {view.sandboxItems.map(([key, value]) => (
+            <div key={key}>
+              <dt className="text-muted-foreground">{key}</dt>
+              <dd className="mt-1.5 font-medium">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {view.issue && (
+        <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-6 text-amber-900">
+          {view.issue.message}
+          {view.issue.modelLink && (
+            <Link href="/settings/model" className="ml-2 font-medium underline underline-offset-4">
+              去配置模型
+            </Link>
+          )}
+        </p>
+      )}
+    </div>
+  );
 }
 
 function ExecutionForm({ settings, admin, saved }: { settings: ExecutionSettings; admin: boolean; saved: (next: ExecutionSettings) => Promise<void> }) {

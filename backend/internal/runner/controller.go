@@ -969,22 +969,11 @@ func (c *Controller) contextManifest(ctx context.Context, runID string) (Context
 	return c.cfg.ContextProvider.ContextManifest(ctx, runID)
 }
 
-func (c *Controller) contextRef(ctx context.Context, runID, refID string) (string, error) {
-	if c.cfg.ContextProvider == nil {
-		return "", ErrNotFound
-	}
-	return c.cfg.ContextProvider.ContextRef(ctx, runID, refID)
-}
-
 func (c *Controller) contextRefPage(ctx context.Context, runID, refID, cursor string) (ContextPage, error) {
-	if provider, ok := c.cfg.ContextProvider.(PagedContextProvider); ok {
-		return provider.ContextRefPage(ctx, runID, refID, cursor)
+	if c.cfg.ContextProvider == nil {
+		return ContextPage{}, ErrNotFound
 	}
-	body, err := c.contextRef(ctx, runID, refID)
-	if err != nil {
-		return ContextPage{}, err
-	}
-	return PageContext(refID, body, cursor)
+	return c.cfg.ContextProvider.ContextRefPage(ctx, runID, refID, cursor)
 }
 
 func readJSONLimit(name string, max int64, target any) error {

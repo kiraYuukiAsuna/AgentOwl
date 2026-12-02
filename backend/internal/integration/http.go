@@ -268,8 +268,8 @@ func (c client) request(ctx context.Context, method, endpoint string, query url.
 }
 
 func decodeResponse(provider, method string, data []byte, out any) error {
-	value, parseErr := decodeUniqueJSON(data)
-	if err := json.Unmarshal(data, out); err != nil || parseErr != nil || value == nil {
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || json.Unmarshal(trimmed, out) != nil {
 		return &APIError{Provider: provider, Operation: method, Code: "invalid_response", OutcomeUnknown: method != http.MethodGet}
 	}
 	return nil

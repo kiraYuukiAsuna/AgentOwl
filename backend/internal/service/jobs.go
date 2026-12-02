@@ -30,6 +30,9 @@ func guardJob(ctx context.Context, q DB) error {
 	return ctx.Err()
 }
 func (s *Service) RunWorker(ctx context.Context) error {
+	if e := s.backfillTaskRuntime(ctx); e != nil {
+		slog.Warn("startup runtime backfill failed")
+	}
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() { defer wg.Done(); s.runLarkSockets(ctx) }()
@@ -254,7 +257,7 @@ func (s *Service) ReserveBudget(ctx context.Context, scope string, amount int64)
 		if amount < 1 {
 			return Fail(422, "invalid_budget", "预算上限必须为正数")
 		}
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690104)"); e != nil {
+		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", tokenBudgetLock); e != nil {
 			return e
 		}
 		var used int64

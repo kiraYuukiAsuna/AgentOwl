@@ -102,6 +102,9 @@ func (s *Service) freezeContext(ctx context.Context, q DB, t, input Data) error 
 	references := []Data{}
 	sources := []Data{}
 	sourceContexts := []Data{}
+	var sponsorActor Actor
+	sponsorLoaded := false
+	checkedCases := map[string]bool{}
 	for _, row := range rows {
 		entry := Data{"id": Str(row, "id"), "kind": Str(row, "kind"), "digest": Str(row, "digest"), "actor": Object(row, "actor_ref"), "source_version": Num(row, "source_version")}
 		if Str(row, "source_message_id") != "" {
@@ -114,12 +117,20 @@ func (s *Service) freezeContext(ctx context.Context, q DB, t, input Data) error 
 			}
 			sources = append(sources, Data{"id": Str(source, "id"), "version": Num(source, "version")})
 			// Referenced conversations obey the sponsor's current channel access too.
-			principal, e := one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1 AND active", sponsorID)
-			if e != nil {
-				return e
+			if !sponsorLoaded {
+				principal, e := one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1 AND active", sponsorID)
+				if e != nil {
+					return e
+				}
+				sponsorActor = actorFrom(principal)
+				sponsorLoaded = true
 			}
-			if _, e = s.Get(ctx, q, actorFrom(principal), "cases", Str(source, "case_id")); e != nil {
-				return e
+			caseID := Str(source, "case_id")
+			if !checkedCases[caseID] {
+				if _, e = s.Get(ctx, q, sponsorActor, "cases", caseID); e != nil {
+					return e
+				}
+				checkedCases[caseID] = true
 			}
 			identity, e := sourceIdentity(ctx, q, source)
 			if e != nil {

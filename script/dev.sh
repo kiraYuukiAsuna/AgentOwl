@@ -6,7 +6,6 @@ import argparse, os, pathlib, re, signal, subprocess, sys, time
 
 root = pathlib.Path(sys.argv[1])
 parser = argparse.ArgumentParser(description='Run the local API, Worker and Next.js against explicitly configured services.')
-parser.add_argument('--check-env', action='store_true')
 parser.add_argument('--skip-migrate', action='store_true')
 args = parser.parse_args(sys.argv[2:])
 env = {}
@@ -38,9 +37,6 @@ env.setdefault('GOCACHE', str(root/'.cache/go-build'))
 for key in ('ENCRYPTION_KEY_FILE', 'BOOTSTRAP_PASSWORD_FILE'):
     if not pathlib.Path(env[key]).is_file():
         raise SystemExit('Missing secret file for ' + key)
-if args.check_env:
-    print('Local configuration references are present; no services were contacted.')
-    raise SystemExit(0)
 if not (root/'Frontend/node_modules').is_dir():
     raise SystemExit('Frontend dependencies are missing; run make bootstrap first.')
 if not args.skip_migrate:

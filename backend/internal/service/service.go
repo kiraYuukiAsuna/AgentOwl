@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,8 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"agentowl/backend/internal/integration"
 	"agentowl/backend/internal/platform"
 	"agentowl/backend/internal/runner"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -71,8 +73,6 @@ type RunnerAPI interface {
 	Stop(context.Context, string) (runner.Run, error)
 	Collect(context.Context, string) (io.ReadCloser, error)
 	Acknowledge(context.Context, string) error
-	ContextManifest(context.Context, string) (runner.ContextManifest, error)
-	ContextRef(context.Context, string, string) (string, error)
 }
 
 type Service struct {
@@ -98,15 +98,7 @@ func New(db *pgxpool.Pool, c platform.Config) (*Service, error) {
 	}
 	return s, nil
 }
-func ID() string {
-	var b [16]byte
-	if _, e := rand.Read(b[:]); e != nil {
-		panic(e)
-	}
-	b[6] = (b[6] & 15) | 64
-	b[8] = (b[8] & 63) | 128
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
-}
+func ID() string { return uuid.NewString() }
 func Token() string {
 	b := make([]byte, 32)
 	if _, e := rand.Read(b); e != nil {
@@ -164,20 +156,8 @@ func Object(m Data, k string) Data {
 	}
 	return Data{}
 }
-func contains(a []string, s string) bool {
-	for _, v := range a {
-		if v == s {
-			return true
-		}
-	}
-	return false
-}
-func fallback(v, d string) string {
-	if v == "" {
-		return d
-	}
-	return v
-}
+func contains(a []string, s string) bool { return slices.Contains(a, s) }
+func fallback(v, d string) string        { return cmp.Or(v, d) }
 
 func nullIfBlank(value string) any {
 	if strings.TrimSpace(value) == "" {
@@ -193,13 +173,7 @@ func require(m Data, keys ...string) error {
 	}
 	return nil
 }
-func validID(id string) bool {
-	if len(id) != 36 {
-		return false
-	}
-	_, e := hex.DecodeString(strings.ReplaceAll(id, "-", ""))
-	return e == nil
-}
+func validID(id string) bool { return uuid.Validate(id) == nil }
 func one(ctx context.Context, q DB, sql string, args ...any) (Data, error) {
 	var b []byte
 	e := q.QueryRow(ctx, sql, args...).Scan(&b)

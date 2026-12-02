@@ -168,7 +168,7 @@ func (s *Service) evaluatePolicy(ctx context.Context, q DB, kind string, action 
 			}
 		}
 		if kind == "reply_send" {
-			if Bool(action, "manual") || lenArray(action["evidence"]) == 0 || !Bool(action, "answer_verified") {
+			if Bool(action, "manual") || (lenArray(action["evidence"]) == 0 && lenArray(action["code_evidence"]) == 0) || !Bool(action, "answer_verified") {
 				return "manual", p, nil
 			}
 		}
@@ -571,48 +571,25 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		return Fail(409, "approval_invalid", "没有有效批准")
 	}
 	action := Object(ap, "action")
-	// Already-started legacy attempts retain their frozen approval; new requests only use policies.
-	executionAuto := false
-	if executing && strings.HasPrefix(Str(ap, "actor_id"), "system:execution-settings:") {
-		version := Num(action, "execution_settings_version")
-		if Str(ap, "subject_type") != "step" || !developmentApprovalKind(Str(ap, "kind")) ||
-			frozenApprovalMode(action) != "auto" || version < 1 || Str(ap, "policy_id") != "" ||
-			Num(ap, "policy_version") != 0 || Str(ap, "actor_id") != fmt.Sprintf("system:execution-settings:%d", version) {
-			return Forbidden
-		}
-		if e = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM approval_decisions
-			WHERE approval_id=$1 AND decision='approve' AND actor_id=$2 AND policy_id=''
-			AND policy_version=0 AND evidence_hash=$3)`, Str(ap, "id"), Str(ap, "actor_id"), Str(ap, "action_hash")).Scan(&executionAuto); e != nil {
-			return e
-		}
-		if !executionAuto {
-			return Forbidden
-		}
-	}
+	var evalMode string
+	var humanActor Actor
 	if executing {
-		mode, policy, err := s.evaluatePolicy(ctx, q, Str(ap, "kind"), action)
+		var err error
+		evalMode, _, err = s.evaluatePolicy(ctx, q, Str(ap, "kind"), action)
 		if err != nil {
 			return err
 		}
-		if mode == "deny" {
+		if evalMode == "deny" {
 			return Fail(403, "policy_denied", "当前策略禁止执行")
 		}
-		if executionAuto && mode != "auto" && Str(policy, "id") != "" {
-			return Fail(409, "policy_changed", "当前策略要求人工审批")
-		}
 	}
-	if executing && Str(ap, "policy_id") == "" && !executionAuto {
-		var active bool
-		e = q.QueryRow(ctx, "SELECT active FROM principals WHERE id::text=$1", Str(ap, "actor_id")).Scan(&active)
-		if e != nil || !active {
+	if executing && Str(ap, "policy_id") == "" {
+		u, e := one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1 AND active", Str(ap, "actor_id"))
+		if e != nil {
 			return Forbidden
 		}
-		u, e := one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1", Str(ap, "actor_id"))
-		if e != nil {
-			return e
-		}
-		a := actorFrom(u)
-		if contains([]string{"step", "admission"}, Str(ap, "subject_type")) && !a.Has("developer") || Str(ap, "subject_type") == "knowledge" && !a.Has("knowledge") || Str(ap, "subject_type") == "reply" && !a.Has("oncall", "developer") {
+		humanActor = actorFrom(u)
+		if contains([]string{"step", "admission"}, Str(ap, "subject_type")) && !humanActor.Has("developer") || Str(ap, "subject_type") == "knowledge" && !humanActor.Has("knowledge") || Str(ap, "subject_type") == "reply" && !humanActor.Has("oncall", "developer") {
 			return Forbidden
 		}
 	}
@@ -631,11 +608,7 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		if e != nil || !Bool(p, "enabled") || Str(p, "mode") != "auto" || policyVersion(p) != Num(ap, "policy_version") || Str(ap, "actor_id") != "system:policy:"+Str(ap, "policy_id") {
 			return Fail(409, "policy_changed", "审批策略已失效")
 		}
-		mode, _, e := s.evaluatePolicy(ctx, q, Str(ap, "kind"), action)
-		if e != nil {
-			return e
-		}
-		if mode != "auto" {
+		if evalMode != "auto" {
 			return Fail(409, "policy_changed", "不再满足自动审批规则")
 		}
 	}
@@ -659,11 +632,8 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		if e != nil {
 			return e
 		}
-		if executing && Str(ap, "policy_id") == "" {
-			u, err := one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1", Str(ap, "actor_id"))
-			if err != nil || !s.canCase(actorFrom(u), c) {
-				return Forbidden
-			}
+		if executing && Str(ap, "policy_id") == "" && !s.canCase(humanActor, c) {
+			return Forbidden
 		}
 		if Num(r, "version") != Num(action, "reply_version") || Num(c, "version") != Num(action, "case_version") {
 			return Conflict
@@ -677,6 +647,15 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		}
 		if Hash(JSON(ev)) != Hash(JSON(action["evidence"])) {
 			return Fail(409, "stale_evidence", "引用知识已变化")
+		}
+		codeEv, e := s.validateCodeEvidence(ctx, q, c, r["code_evidence"])
+		if e != nil {
+			return e
+		}
+		if len(codeEv) > 0 || lenArray(action["code_evidence"]) > 0 {
+			if Hash(JSON(codeEv)) != Hash(JSON(action["code_evidence"])) {
+				return Fail(409, "stale_code_evidence", "引用代码已变化")
+			}
 		}
 	case "step":
 		st, e := one(ctx, q, "SELECT to_jsonb(st) FROM task_steps st WHERE id=$1", Str(ap, "subject_id"))
@@ -738,12 +717,8 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		if !actor.Has("developer") || !actor.Repository(Str(t, "repository_id")) {
 			return Forbidden
 		}
-		if executing && Str(ap, "policy_id") == "" && !executionAuto {
-			u, e = one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1", Str(ap, "actor_id"))
-			if e == nil {
-				_, e = s.Get(ctx, q, actorFrom(u), "cases", Str(t, "case_id"))
-			}
-			if e != nil || !actorFrom(u).Repository(Str(t, "repository_id")) {
+		if executing && Str(ap, "policy_id") == "" {
+			if _, e = s.Get(ctx, q, humanActor, "cases", Str(t, "case_id")); e != nil || !humanActor.Repository(Str(t, "repository_id")) {
 				return Forbidden
 			}
 		}

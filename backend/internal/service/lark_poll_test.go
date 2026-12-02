@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -179,36 +178,6 @@ func TestLarkPollManualBaseline(t *testing.T) {
 	}
 }
 
-func TestLarkPollPostmanSimulation(t *testing.T) {
-	base := os.Getenv("AGENTOWL_POSTMAN_LARK_URL")
-	if base == "" {
-		t.Skip("AGENTOWL_POSTMAN_LARK_URL required")
-	}
-	s, a := testService(t)
-	ctx := context.Background()
-	connector := supportConfig(t, s, "connectors", Data{"provider": "feishu", "app_id": "test", "base_url": base}, Data{"app_secret": "synthetic"})
-	ch := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-		return s.SaveConfig(ctx, tx, a, "channels", "", Data{"name": "fixture", "connector_id": connector, "external_id": "oc_test", "enabled": true, "poll_interval_minutes": 1})
-	})
-	if err := s.scheduleLarkPolls(ctx); err != nil {
-		t.Fatal(err)
-	}
-	worked, err := s.WorkOnce(ctx)
-	if err != nil || !worked {
-		t.Fatalf("worker: %v %v", worked, err)
-	}
-	if err = s.scheduleLarkPolls(ctx); err != nil {
-		t.Fatal(err)
-	}
-	current, _, err := s.config(ctx, s.DB, Str(ch, "id"), "channels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if Str(current, "poll_cursor") == "" || supportCount(t, s, `SELECT count(*) FROM ingest_events WHERE connector_id=$1`, connector) != 1 {
-		t.Fatal("fixture was not synchronized", current)
-	}
-}
-
 func TestLarkPollConfigurationChangeDoesNotAdvanceCursor(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
@@ -287,32 +256,5 @@ func TestPlatformErrorShowsInJobDetail(t *testing.T) {
 	}
 	if status != "failed" {
 		t.Fatalf("permanent upstream error should stop retries: %s", status)
-	}
-}
-
-func TestPlatformErrorPostmanSimulation(t *testing.T) {
-	base := os.Getenv("AGENTOWL_POSTMAN_LARK_ERROR_URL")
-	if base == "" {
-		t.Skip("AGENTOWL_POSTMAN_LARK_ERROR_URL required")
-	}
-	s, _ := testService(t)
-	ctx := context.Background()
-	connector := supportConfig(t, s, "connectors", Data{"provider": "feishu", "app_id": "test", "base_url": base}, Data{"app_secret": "synthetic"})
-	channel := supportConfig(t, s, "channels", Data{"connector_id": connector, "external_id": "oc_test", "enabled": true}, nil)
-	if err := enqueue(ctx, s.DB, "sync_channel", "error-simulation", Data{"channel_id": channel, "version": 1}, 0); err != nil {
-		t.Fatal(err)
-	}
-	worked, err := s.WorkOnce(ctx)
-	if err != nil || !worked {
-		t.Fatalf("worker: %v %v", worked, err)
-	}
-	var last string
-	if err = s.DB.QueryRow(ctx, `SELECT last_error FROM jobs WHERE dedupe_key='error-simulation'`).Scan(&last); err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"HTTP 400", "230002", "Bot/User", "synthetic-log-id"} {
-		if !strings.Contains(last, want) {
-			t.Fatalf("missing %s: %s", want, last)
-		}
 	}
 }

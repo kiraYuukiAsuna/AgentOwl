@@ -200,7 +200,7 @@ func sourceContextManifest(facts Data, docs Data) runner.ContextManifest {
 		}
 		manifest.Refs = append(manifest.Refs, runner.ContextRef{ID: item.id, Kind: "source_context", Title: item.title, Digest: Hash([]byte(body)), EstimatedTokens: contextRefTokens(body)})
 	}
-	if tokens, err := runner.EstimateJSONTokens(manifest); err == nil {
+	if tokens, err := EstimateJSONTokens(manifest); err == nil {
 		manifest.TokenBudget = tokens
 	}
 	return manifest

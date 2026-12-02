@@ -34,7 +34,7 @@ func (s *Service) reserveRunTokenBudget(ctx context.Context, tx pgx.Tx, spec *ru
 	if spec.Stage == "test" {
 		amount = 0 // Tests do not invoke the model.
 	} else {
-		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690104)"); err != nil {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", tokenBudgetLock); err != nil {
 			return err
 		}
 		var used int64

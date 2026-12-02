@@ -29,10 +29,7 @@ func (s *Service) dispatchExternal(ctx context.Context, id string) error {
 		if Str(meta, "kind") == "publish_pr" {
 			// Claim publication under the same settings locks used by preparation
 			// and saves, before taking operation or approval row locks.
-			if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690107)"); e != nil {
-				return e
-			}
-			if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('system_settings:model',0))"); e != nil {
+			if e := lockExecutionSettings(ctx, tx); e != nil {
 				return e
 			}
 		}

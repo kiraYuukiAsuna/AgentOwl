@@ -17,8 +17,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-const artifactStorageLock int64 = 728690106
-
 func artifactError(message string) error { return Fail(422, "invalid_artifact", message) }
 
 func (s *Service) artifactRoot() (*os.Root, error) {

@@ -989,6 +989,68 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "knowledge_sources_delete",
+        "tags": [
+          "knowledge-sources"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/connectors": {
@@ -1238,6 +1300,68 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Connector"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "connectors_delete",
+        "tags": [
+          "connectors"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           }
@@ -1495,6 +1619,68 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "channels_delete",
+        "tags": [
+          "channels"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/repositories": {
@@ -1744,6 +1930,68 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/Repository"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "repositories_delete",
+        "tags": [
+          "repositories"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           }
@@ -2001,6 +2249,68 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "policies_delete",
+        "tags": [
+          "policies"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/owner-routes": {
@@ -2250,6 +2560,68 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OwnerRoute"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "owner_routes_delete",
+        "tags": [
+          "owner-routes"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           }
@@ -2507,6 +2879,68 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "principals_delete",
+        "tags": [
+          "principals"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/identity-bindings": {
@@ -2756,6 +3190,68 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/IdentityBinding"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "identity_bindings_delete",
+        "tags": [
+          "identity-bindings"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
               }
             }
           }
@@ -5461,6 +5957,68 @@
             }
           }
         }
+      },
+      "delete": {
+        "operationId": "runtime_machines_delete",
+        "tags": [
+          "runtime-machines"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/development-tasks/{id}/runtime": {
@@ -5950,321 +6508,6 @@
             }
           }
         ]
-      }
-    },
-    "/api/v1/settings/admission": {
-      "get": {
-        "operationId": "getApiV1SettingsAdmission",
-        "tags": [
-          "TaskRuntime"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdmissionSettings"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Task creation moved to approval policies",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "cursor",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "deprecated": true,
-        "description": "Retired. Use /api/v1/policies with kind=create_task; this endpoint returns 410."
-      },
-      "put": {
-        "operationId": "putApiV1SettingsAdmission",
-        "tags": [
-          "TaskRuntime"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdmissionSettings"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Task creation moved to approval policies",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdmissionSettings"
-              }
-            }
-          }
-        },
-        "deprecated": true,
-        "description": "Retired. Use /api/v1/policies with kind=create_task; this endpoint returns 410."
-      }
-    },
-    "/api/v1/admission-rules": {
-      "get": {
-        "operationId": "getApiV1AdmissionRules",
-        "tags": [
-          "TaskRuntime"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdmissionRuleList"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Task creation moved to approval policies",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "cursor",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "deprecated": true,
-        "description": "Retired. Use /api/v1/policies with kind=create_task; this endpoint returns 410."
-      },
-      "post": {
-        "operationId": "postApiV1AdmissionRules",
-        "tags": [
-          "TaskRuntime"
-        ],
-        "responses": {
-          "201": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdmissionRule"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Task creation moved to approval policies",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdmissionRule"
-              }
-            }
-          }
-        },
-        "deprecated": true,
-        "description": "Retired. Use /api/v1/policies with kind=create_task; this endpoint returns 410."
-      }
-    },
-    "/api/v1/admission-rules/{id}": {
-      "get": {
-        "operationId": "getApiV1AdmissionRulesById",
-        "tags": [
-          "TaskRuntime"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdmissionRule"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Task creation moved to approval policies",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "cursor",
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "deprecated": true,
-        "description": "Retired. Use /api/v1/policies with kind=create_task; this endpoint returns 410."
-      },
-      "patch": {
-        "operationId": "patchApiV1AdmissionRulesById",
-        "tags": [
-          "TaskRuntime"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdmissionRule"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Task creation moved to approval policies",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdmissionRule"
-              }
-            }
-          }
-        },
-        "deprecated": true,
-        "description": "Retired. Use /api/v1/policies with kind=create_task; this endpoint returns 410."
       }
     },
     "/api/v1/admission-decisions": {
@@ -6801,6 +7044,13 @@
             }
           },
           "image_evidence": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "code_evidence": {
             "type": "array",
             "items": {
               "type": "object",
@@ -7455,6 +7705,10 @@
             "type": "string",
             "readOnly": true,
             "description": "Last terminal polling error, cleared after a successful poll."
+          },
+          "repository_id": {
+            "type": "string",
+            "description": "Optional repository bound to this channel for read-only code retrieval during support Q&A."
           }
         },
         "additionalProperties": false,
@@ -8000,6 +8254,9 @@
           },
           "reason": {
             "type": "string"
+          },
+          "force": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -9505,44 +9762,95 @@
       "ContextRef": {
         "type": "object",
         "properties": {
-          "id": {"type": "string"},
-          "kind": {"type": "string"},
-          "title": {"type": "string"},
-          "content_digest": {"type": "string"},
-          "estimated_tokens": {"type": "integer", "format": "int64"}
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content_digest": {
+            "type": "string"
+          },
+          "estimated_tokens": {
+            "type": "integer",
+            "format": "int64"
+          }
         },
         "required": []
       },
       "ContextManifest": {
         "type": "object",
         "properties": {
-          "version": {"type": "integer", "format": "int64"},
-          "facts": {"type": "object", "additionalProperties": true},
-          "coverage": {"type": "string"},
-          "token_budget": {"type": "integer", "format": "int64"},
-          "refs": {"type": "array", "items": {"$ref": "#/components/schemas/ContextRef"}}
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "coverage": {
+            "type": "string"
+          },
+          "token_budget": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContextRef"
+            }
+          }
         },
         "required": []
       },
       "TaskInputContext": {
         "type": "object",
         "properties": {
-          "manifest": {"$ref": "#/components/schemas/ContextManifest"},
-          "facts": {"type": "object", "additionalProperties": true}
+          "manifest": {
+            "$ref": "#/components/schemas/ContextManifest"
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": true
+          }
         },
         "required": []
       },
       "ContextPage": {
         "type": "object",
         "properties": {
-          "id": {"type": "string"},
-          "content_digest": {"type": "string"},
-          "text": {"type": "string"},
-          "offset": {"type": "integer", "format": "int64"},
-          "total_characters": {"type": "integer", "format": "int64"},
-          "next_cursor": {"type": "string"},
-          "next_tool": {"type": "string"},
-          "facts": {"type": "object", "additionalProperties": true}
+          "id": {
+            "type": "string"
+          },
+          "content_digest": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "total_characters": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "next_tool": {
+            "type": "string"
+          },
+          "facts": {
+            "type": "object",
+            "additionalProperties": true
+          }
         },
         "required": []
       },
@@ -9631,6 +9939,21 @@
             "items": {
               "$ref": "#/components/schemas/TaskInputReceipt"
             }
+          },
+          "actor_ref": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "subject_id": {
+                "type": "string"
+              },
+              "principal_id": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
           }
         },
         "required": [
@@ -10016,112 +10339,6 @@
           "expected_version"
         ]
       },
-      "AdmissionSettings": {
-        "type": "object",
-        "properties": {
-          "mode": {
-            "type": "string",
-            "enum": [
-              "off",
-              "observe",
-              "auto"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "expected_version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": []
-      },
-      "AdmissionRule": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "name": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "expected_version": {
-            "type": "integer",
-            "format": "int64"
-          },
-          "enabled": {
-            "type": "boolean"
-          },
-          "channel_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "repository_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sponsor_principal_id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "condition": {
-            "type": "string"
-          },
-          "followup_mode": {
-            "type": "string",
-            "enum": [
-              "manual",
-              "within_scope"
-            ]
-          },
-          "allowed_paths": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "sender_types": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "enum": [
-                "human",
-                "bot"
-              ]
-            }
-          },
-          "allow_bot": {
-            "type": "boolean"
-          }
-        },
-        "required": []
-      },
-      "AdmissionRuleList": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdmissionRule"
-            }
-          },
-          "next_cursor": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64"
-          }
-        },
-        "required": []
-      },
       "AdmissionDecision": {
         "type": "object",
         "properties": {
@@ -10306,6 +10523,18 @@
             "type": "string"
           }
         }
+      },
+      "DeleteResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       }
     }
   }

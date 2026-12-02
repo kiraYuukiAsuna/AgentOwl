@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { hasRole } from "@/lib/access";
 import { approvalTarget } from "@/lib/workflow";
 import { objectData } from "@/lib/utils";
-import { api, useMe, runtimeWrite } from "@/lib/api/client";
+import { api, useMe } from "@/lib/api/client";
 import {
   PageHeader,
   Panel,
@@ -73,9 +73,15 @@ export default function ApprovalPage() {
   async function regenerate() {
     if (!item?.subjectId) return;
     setBusy(true);
-    try { await runtimeWrite(`/api/v1/admission-decisions/${item.subjectId}/actions`, "POST", { action: "reevaluate" }); toast.success("已提交重新生成，请稍后刷新查看"); await mutate(); }
-    catch (error) { reportError(error); }
-    finally { setBusy(false); }
+    try {
+      await api.reevaluateAdmission(item.subjectId);
+      toast.success("已提交重新生成，请稍后刷新查看");
+      await mutate();
+    } catch (error) {
+      reportError(error);
+    } finally {
+      setBusy(false);
+    }
   }
   if (isLoading) return <Loading />;
   if (error) return <ErrorState error={error} retry={() => void mutate()} />;

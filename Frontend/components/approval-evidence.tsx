@@ -49,6 +49,9 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
       </div>
     );
   if (approval.subjectType === "reply") {
+    const codes = Array.isArray(data.code_evidence)
+      ? data.code_evidence.map((item) => objectData(item as { additionalData?: Record<string, unknown> }))
+      : [];
     const images = Array.isArray(data.image_evidence)
       ? data.image_evidence.map((item) => objectData(item as { additionalData?: Record<string, unknown> }))
       : [];
@@ -79,10 +82,26 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
             value={`${Array.isArray(data.evidence) ? data.evidence.length : 0} 条`}
           />
           <Definition
+            label="引用代码"
+            value={`${codes.length} 处`}
+          />
+          <Definition
             label="引用图片"
             value={`${images.length} 张`}
           />
         </div>
+        {codes.length > 0 && (
+          <div>
+            <h3 className="mb-3 text-xs font-medium text-muted-foreground">引用代码</h3>
+            <div className="flex flex-wrap gap-2">
+              {codes.map((code, index) => (
+                <span className="rounded-md bg-muted px-2 py-1 font-mono text-[10px] text-muted-foreground" key={String(code.id ?? index)}>
+                  {String(code.path ?? code.id ?? `code-${index + 1}`)}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         {images.length > 0 && (
           <div>
             <h3 className="mb-3 text-xs font-medium text-muted-foreground">引用图片</h3>

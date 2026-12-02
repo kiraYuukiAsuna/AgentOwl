@@ -6,11 +6,24 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// PostgreSQL advisory lock IDs across service components (728690103 is reserved in platform.Migrate).
+const (
+	bootstrapLock         int64 = 192837465
+	tokenBudgetLock       int64 = 728690104
+	maintenanceLock       int64 = 728690105
+	artifactStorageLock   int64 = 728690106
+	executionSettingsLock int64 = 728690107
+	larkSocketLockSeed    int64 = 728690108
+	prPollLock            int64 = 728690109
+	larkPollLock          int64 = 728690110
+	githubPollLock        int64 = 728690111
+)
+
 // Take these before execution row locks, in the same order as settings saves.
 // Callers must commit before making external requests, except the existing
 // admission absence check, which holds only its run row to fence new permits.
 func lockExecutionSettings(ctx context.Context, tx pgx.Tx) error {
-	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690107)"); err != nil {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", executionSettingsLock); err != nil {
 		return err
 	}
 	_, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('system_settings:model',0))")

@@ -18,12 +18,6 @@ var githubName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$`)
 var secretFields = []string{"token", "callback_token", "app_secret", "verification_token", "encrypt_key", "webhook_secret"}
 
 func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id string, b Data) (Data, error) {
-	if kind == "admission-rules" {
-		if !a.Has("admin") {
-			return nil, Forbidden
-		}
-		return nil, Fail(410, "policy_moved", "请在审批策略中配置创建开发任务")
-	}
 	if err := lockExecutionSettings(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -205,6 +199,21 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		}
 		if !contains([]string{"draft", "mentions", "auto", "manual"}, Str(old, "reply_mode")) {
 			return nil, Fail(422, "validation", "无效回复模式")
+		}
+		if rid := strings.TrimSpace(Str(old, "repository_id")); rid == "" {
+			delete(old, "repository_id")
+		} else {
+			if !validID(rid) {
+				return nil, Fail(422, "validation", "关联仓库无效")
+			}
+			r, _, err := s.config(ctx, tx, rid, "repositories")
+			if err != nil {
+				return nil, err
+			}
+			if !Bool(r, "enabled") {
+				return nil, Fail(409, "repository_disabled", "仓库未启用")
+			}
+			old["repository_id"] = rid
 		}
 	case "repositories":
 		if _, ok := old["pr_poll_interval_minutes"]; !ok {
@@ -427,12 +436,6 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 }
 
 func (s *Service) DeleteConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id string, b Data) (Data, error) {
-	if kind == "admission-rules" {
-		if !a.Has("admin") {
-			return nil, Forbidden
-		}
-		return nil, Fail(410, "policy_moved", "请在审批策略中配置创建开发任务")
-	}
 	if err := lockExecutionSettings(ctx, tx); err != nil {
 		return nil, err
 	}
@@ -544,11 +547,11 @@ func (s *Service) ensureConfigDeletable(ctx context.Context, q DB, kind, id stri
 	case "repositories":
 		return used(`SELECT EXISTS(
 			SELECT 1 FROM dev_tasks WHERE repository_id=$1::uuid
-			UNION ALL SELECT 1 FROM configs WHERE kind IN ('connectors','knowledge-sources') AND data->>'repository_id'=$1
+			UNION ALL SELECT 1 FROM configs WHERE kind IN ('connectors','channels','knowledge-sources') AND data->>'repository_id'=$1
 			UNION ALL SELECT 1 FROM configs WHERE kind='policies' AND (data->'repository_ids' ? $1 OR data->>'repository_id'=$1)
 			UNION ALL SELECT 1 FROM principals WHERE $1=ANY(repository_ids)
 			UNION ALL SELECT 1 FROM external_operations WHERE target->>'repository_id'=$1 OR request->>'repository_id'=$1
-		)`, "已有开发任务、账号、知识来源、权限或平台操作使用该仓库，请先解除关联或停用", id)
+		)`, "已有开发任务、账号、渠道、知识来源、权限或平台操作使用该仓库，请先解除关联或停用", id)
 	case "knowledge-sources":
 		return used("SELECT EXISTS(SELECT 1 FROM knowledge WHERE source_id=$1)", "已有知识条目来自该来源，请先撤回或改绑相关知识", id)
 	case "runtime-machines":

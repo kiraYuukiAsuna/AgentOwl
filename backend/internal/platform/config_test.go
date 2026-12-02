@@ -91,3 +91,13 @@ func TestBootstrapRuntimeSecrets(t *testing.T) {
 		t.Fatalf("existing deployment requires runtime secrets: %v", err)
 	}
 }
+
+func TestLoadMigrateConfigRequiresOnlyDatabaseURL(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://localhost/migrate_test")
+	t.Setenv("ENCRYPTION_KEY_FILE", filepath.Join(t.TempDir(), "missing-key"))
+	t.Setenv("OIDC_CLIENT_SECRET_FILE", filepath.Join(t.TempDir(), "missing-oidc"))
+	c, err := LoadMigrateConfig()
+	if err != nil || c.DatabaseURL != "postgres://localhost/migrate_test" {
+		t.Fatalf("LoadMigrateConfig failed: %#v, %v", c, err)
+	}
+}

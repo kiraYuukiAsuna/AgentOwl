@@ -4,6 +4,7 @@ x-backend: &backend
   build:
     context: ..
     dockerfile: deploy/backend.Dockerfile
+    target: backend
     args:
       GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
   image: agentowl-backend:0.1.0
@@ -28,7 +29,6 @@ x-config: &config
   BOOTSTRAP_SUBJECT: ${BOOTSTRAP_SUBJECT:-}
   OIDC_ISSUER: ${OIDC_ISSUER:-}
   OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-  OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
   REDIS_URL: redis://redis:6379/0
 
 services:
@@ -72,11 +72,10 @@ services:
     <<: *backend
     restart: "no"
     command: [/app/migrate]
-    environment: *config
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
     volumes:
       - ./data/secrets/database_url:/run/secrets/database_url:ro
-      - ./data/secrets/encryption_key:/run/secrets/encryption_key:ro
-      - ./data/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
     networks: [database]
     depends_on:
       postgres: {condition: service_healthy}
@@ -89,6 +88,7 @@ services:
       LISTEN_ADDR: ":8080"
       INTERNAL_LISTEN_ADDR: ":8081"
       BOOTSTRAP_PASSWORD_FILE: /run/secrets/bootstrap_password
+      OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
       BOOTSTRAP_RUNTIME_MACHINE_ID: ${RUNNER_MACHINE_ID:-}
       RUNNER_SERVICE_TOKEN_FILE: /run/secrets/runner_service_token
       RUNNER_CALLBACK_TOKEN_FILE: /run/secrets/runner_callback_token
@@ -117,7 +117,6 @@ services:
       - ./data/workspaces:/data/workspaces
       - ./data/secrets/database_url:/run/secrets/database_url:ro
       - ./data/secrets/encryption_key:/run/secrets/encryption_key:ro
-      - ./data/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
     networks: [egress, database, runner-control]
     depends_on:
       postgres: {condition: service_healthy}
@@ -143,7 +142,8 @@ services:
     profiles: [runner]
     build:
       context: ..
-      dockerfile: deploy/runner.Dockerfile
+      dockerfile: deploy/backend.Dockerfile
+      target: runner-controller
       args:
         GOPROXY: ${GOPROXY:-https://proxy.golang.org,direct}
     image: agentowl-runner-controller:0.1.0

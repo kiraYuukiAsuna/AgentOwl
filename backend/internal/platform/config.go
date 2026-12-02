@@ -20,6 +20,17 @@ type Config struct {
 	SessionTTL                                                                      time.Duration
 }
 
+func LoadMigrateConfig() (Config, error) {
+	dsn, err := secretEnv("DATABASE_URL")
+	if err != nil {
+		return Config{}, err
+	}
+	if dsn == "" {
+		return Config{}, errors.New("DATABASE_URL is required")
+	}
+	return Config{DatabaseURL: dsn}, nil
+}
+
 func LoadConfig() (Config, error) {
 	c := Config{DatabaseURL: os.Getenv("DATABASE_URL"), RedisURL: os.Getenv("REDIS_URL"), Listen: env("LISTEN_ADDR", ":8080"), InternalListen: env("INTERNAL_LISTEN_ADDR", ":8081"), PublicURL: env("PUBLIC_URL", "http://localhost:3000"), DataDir: env("DATA_DIR", "../deploy/data"), AuthMode: env("AUTH_MODE", "oidc"), BootstrapEmail: os.Getenv("BOOTSTRAP_EMAIL"), BootstrapPassword: os.Getenv("BOOTSTRAP_PASSWORD"), BootstrapName: env("BOOTSTRAP_NAME", "Administrator"), BootstrapSubject: os.Getenv("BOOTSTRAP_SUBJECT"), OIDCIssuer: os.Getenv("OIDC_ISSUER"), OIDCClientID: os.Getenv("OIDC_CLIENT_ID"), OIDCClientSecret: os.Getenv("OIDC_CLIENT_SECRET"), SessionTTL: 12 * time.Hour}
 	for key, dest := range map[string]*string{"DATABASE_URL": &c.DatabaseURL, "BOOTSTRAP_PASSWORD": &c.BootstrapPassword, "OIDC_CLIENT_SECRET": &c.OIDCClientSecret} {

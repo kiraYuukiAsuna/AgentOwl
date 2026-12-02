@@ -6,8 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"strings"
 	"testing"
 )
@@ -35,24 +33,5 @@ func TestModelRequestSizeIsIndependentOfResponseLimit(t *testing.T) {
 		} else if err != nil || response.Message.Content != "ok" {
 			t.Fatalf("large request rejected: %v, %v", response, err)
 		}
-	}
-}
-
-func TestModelRequestBudgetPostmanSimulation(t *testing.T) {
-	base := strings.TrimRight(os.Getenv("AGENTOWL_POSTMAN_MODEL_URL"), "/")
-	if base == "" {
-		t.Skip("AGENTOWL_POSTMAN_MODEL_URL enables the local Postman simulation")
-	}
-	u, err := url.Parse(base)
-	if err != nil || u.Scheme != "http" || u.Hostname() != "127.0.0.1" && u.Hostname() != "localhost" && u.Hostname() != "::1" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "/model/v1" {
-		t.Fatal("simulation requires an HTTP loopback URL ending in /model/v1")
-	}
-	model, err := NewModelClient(ModelConfig{BaseURL: base, Model: "agentowl-unlimited-simulation", MaxResponseBytes: 1024})
-	if err != nil {
-		t.Fatal(err)
-	}
-	response, err := model.Complete(context.Background(), ChatRequest{Messages: []ChatMessage{{Role: "user", Content: strings.Repeat("x", 8<<10)}}, MaxTokens: 64})
-	if err != nil || response.Message.Content != "large request received" {
-		t.Fatalf("Postman large-request probe failed: %v, %v", response, err)
 	}
 }

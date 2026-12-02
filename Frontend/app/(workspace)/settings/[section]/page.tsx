@@ -210,7 +210,7 @@ function SettingsSection({ section }: { section: string }) {
         return;
       }
       await api.deleteSetting(config.resource, id, {
-        expectedVersion: current.version ?? deleteRecord.version ?? 0,
+        expectedVersion: Number(current.version ?? deleteRecord.version ?? 0),
         force: forceDelete,
       });
       toast.success("配置已删除");
@@ -459,64 +459,106 @@ function SettingsSection({ section }: { section: string }) {
                 <tbody className="divide-y divide-border">
                   {data.items.map((raw) => {
                     const r = raw as unknown as RecordValue;
+                    function renderCell(key: string) {
+                      if (section === "policies" && key === "notificationEnabled") {
+                        return r.notificationEnabled === false ? "关闭" : "开启";
+                      }
+                      if (section === "policies" && key === "scope") {
+                        if (r.kind === "create_task") {
+                          const channelName = channels?.items?.find((ch) => ch.id === r.channelId)?.name || "渠道已移除";
+                          const repoName = repos?.items?.find((repo) => repo.id === r.repositoryId)?.name || "仓库已移除";
+                          return `${channelName} → ${repoName}`;
+                        }
+                        if (r.kind === "reply_send") {
+                          return Array.isArray(r.channelIds) && r.channelIds.length
+                            ? r.channelIds.map((id) => channels?.items?.find((ch) => ch.id === id)?.name || "渠道已移除").join("、")
+                            : "全部渠道";
+                        }
+                        if (r.kind === "knowledge_publish") return "全部知识";
+                        return Array.isArray(r.repositoryIds) && r.repositoryIds.length
+                          ? r.repositoryIds.map((id) => repos?.items?.find((repo) => repo.id === id)?.name || "仓库已移除").join("、")
+                          : "全部仓库";
+                      }
+                      if (section === "policies" && key === "enabled" && r.enabled && r.expiresAt && new Date(String(r.expiresAt)).getTime() <= Date.now()) {
+                        return "已过期";
+                      }
+                      if (["status", "mode", "replyMode", "role"].includes(key)) {
+                        return <Status value={String(r[key] ?? "")} />;
+                      }
+                      if (key === "wsStatus") {
+                        if (r.provider === "github") return "—";
+                        if (!r.wsEnabled) return "未启用";
+                        if (!r.wsCheckedAt || Date.now() - new Date(String(r.wsCheckedAt)).getTime() > 45000) return "连接状态未知";
+                        if (r.wsStatus === "connected") return "已连接";
+                        if (r.wsStatus === "error") return String(r.wsError || "连接失败");
+                        return "连接中";
+                      }
+                      if (key === "pollIntervalMinutes") {
+                        const provider = connectors?.items?.find((item) => item.id === r.connectorId)?.provider ?? "";
+                        if (!["github", "feishu", "lark"].includes(provider)) return "—";
+                        return Number(r[key] ?? 0) > 0 ? `每 ${r[key]} 分钟` : "关闭";
+                      }
+                      if (key.endsWith("At")) {
+                        return <Time value={r[key] as string} />;
+                      }
+                      if (typeof r[key] === "boolean") {
+                        return (
+                          <span className={cn("inline-flex items-center gap-1.5", r[key] ? "text-primary" : "text-muted-foreground")}>
+                            {r[key] ? <Check className="size-3" /> : null}
+                            {key === "secretConfigured" ? (r[key] ? "已配置" : "未配置") : r[key] ? "已启用" : "已停用"}
+                          </span>
+                        );
+                      }
+                      if (["primaryId", "backupId", "principalId"].includes(key)) {
+                        return people?.items?.find((p) => p.id === r[key])?.name || String(r[key] || "—");
+                      }
+                      if (key === "id" && section === "runtimeMachines") {
+                        return (
+                          <div className="flex items-center gap-2">
+                            <code className="select-all rounded bg-muted px-2 py-1 font-mono text-[11px] text-muted-foreground">
+                              {String(r.id || "—")}
+                            </code>
+                            {typeof r.id === "string" && (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  void navigator.clipboard.writeText(String(r.id)).then(
+                                    () => toast.success("机器 ID 已复制"),
+                                    () => toast.error("复制失败，请手动选择 ID"),
+                                  )
+                                }
+                              >
+                                <Copy className="size-3.5" />
+                                复制
+                              </Button>
+                            )}
+                          </div>
+                        );
+                      }
+                      if (key === "provider") {
+                        return platformNames[String(r[key])] || String(r[key] || "—");
+                      }
+                      if (key === "kind") {
+                        return config.fields.find((field) => field.key === key)?.options?.find((option) => option.value === r[key])?.label || String(r[key] || "—");
+                      }
+                      return String(r[key] || "—");
+                    }
                     return (
                       <tr key={String(r.id)} className="table-row">
                         {config.columns.map((c) => (
                           <td
                             key={c.key}
-                            className={c.key === "lastError" ? "min-w-56 max-w-md whitespace-normal break-words px-3 py-4 text-red-700" : c.key === "id" && section === "runtimeMachines" ? "min-w-96 px-3 py-4" : "max-w-64 truncate px-3 py-4"}
+                            className={
+                              c.key === "lastError"
+                                ? "min-w-56 max-w-md whitespace-normal break-words px-3 py-4 text-red-700"
+                                : c.key === "id" && section === "runtimeMachines"
+                                  ? "min-w-96 px-3 py-4"
+                                  : "max-w-64 truncate px-3 py-4"
+                            }
                           >
-                            {section === "policies" && c.key === "notificationEnabled" ? (r.notificationEnabled === false ? "关闭" : "开启") : section === "policies" && c.key === "scope" ? (
-                              r.kind === "create_task" ? `${channels?.items?.find(channel => channel.id === r.channelId)?.name || "渠道已移除"} → ${repos?.items?.find(repo => repo.id === r.repositoryId)?.name || "仓库已移除"}` : r.kind === "reply_send" ? (Array.isArray(r.channelIds) && r.channelIds.length ? r.channelIds.map(id => channels?.items?.find(channel => channel.id === id)?.name || "渠道已移除").join("、") : "全部渠道") : r.kind === "knowledge_publish" ? "全部知识" : (Array.isArray(r.repositoryIds) && r.repositoryIds.length ? r.repositoryIds.map(id => repos?.items?.find(repo => repo.id === id)?.name || "仓库已移除").join("、") : "全部仓库")
-                            ) : section === "policies" && c.key === "enabled" && r.enabled && r.expiresAt && new Date(String(r.expiresAt)).getTime() <= Date.now() ? "已过期" : ["status", "mode", "replyMode", "role"].includes(
-                              c.key,
-                            ) ? (
-                              <Status value={String(r[c.key] ?? "")} />
-                            ) : c.key === "wsStatus" ? (
-                              r.provider === "github" ? "—" : !r.wsEnabled ? "未启用" : !r.wsCheckedAt || Date.now() - new Date(String(r.wsCheckedAt)).getTime() > 45000 ? "连接状态未知" : r.wsStatus === "connected" ? "已连接" : r.wsStatus === "error" ? String(r.wsError || "连接失败") : "连接中"
-                            ) : c.key === "pollIntervalMinutes" ? (
-                              !["github", "feishu", "lark"].includes(connectors?.items?.find((item) => item.id === r.connectorId)?.provider ?? "")
-                                ? "—"
-                                : Number(r[c.key] ?? 0) > 0 ? `每 ${r[c.key]} 分钟` : "关闭"
-                            ) : c.key.endsWith("At") ? (
-                              <Time value={r[c.key] as string} />
-                            ) : typeof r[c.key] === "boolean" ? (
-                              <span
-                                className={cn(
-                                  "inline-flex items-center gap-1.5",
-                                  r[c.key]
-                                    ? "text-primary"
-                                    : "text-muted-foreground",
-                                )}
-                              >
-                                {r[c.key] ? <Check className="size-3" /> : null}
-                                {c.key === "secretConfigured"
-                                  ? r[c.key]
-                                    ? "已配置"
-                                    : "未配置"
-                                  : r[c.key]
-                                    ? "已启用"
-                                    : "已停用"}
-                              </span>
-                            ) : [
-                              "primaryId",
-                              "backupId",
-                              "principalId",
-                            ].includes(c.key) ? (
-                              people?.items?.find((p) => p.id === r[c.key])
-                                ?.name || String(r[c.key] || "—")
-                            ) : c.key === "id" && section === "runtimeMachines" ? (
-                              <div className="flex items-center gap-2">
-                                <code className="select-all rounded bg-muted px-2 py-1 font-mono text-[11px] text-muted-foreground">{String(r.id || "—")}</code>
-                                {typeof r.id === "string" && <Button type="button" variant="ghost" size="sm" onClick={() => void navigator.clipboard.writeText(String(r.id)).then(() => toast.success("机器 ID 已复制"), () => toast.error("复制失败，请手动选择 ID"))}><Copy className="size-3.5" />复制</Button>}
-                              </div>
-                            ) : c.key === "provider" ? (
-                              platformNames[String(r[c.key])] || String(r[c.key] || "—")
-                            ) : c.key === "kind" ? (
-                              config.fields.find((field) => field.key === c.key)?.options?.find((option) => option.value === r[c.key])?.label || String(r[c.key] || "—")
-                            ) : (
-                              String(r[c.key] || "—")
-                            )}
+                            {renderCell(c.key)}
                           </td>
                         ))}
                         <td className="px-3 py-3">

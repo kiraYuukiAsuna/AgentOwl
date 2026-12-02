@@ -11,13 +11,14 @@ test("case sources distinguish manual intake from approval mode and platform nam
 
 test("case event categories expose record markers", () => {
   assert.deepEqual(caseEventCategory("feedback", "external:user"), { label: "用户反馈", tone: "feedback" });
-  assert.deepEqual(caseEventCategory("reply_sent", "system:worker"), { label: "系统状态", tone: "system" });
+  assert.deepEqual(caseEventCategory("reply_sent", "system:worker"), { label: "平台状态", tone: "platform" });
+  assert.deepEqual(caseEventCategory("classified", "system:model"), { label: "系统状态", tone: "system" });
   assert.deepEqual(caseEventCategory("source_updated", "external:user"), { label: "用户消息", tone: "user" });
 });
 
 test("notification delivery failures show as platform status", () => {
-  assert.deepEqual(caseEventCategory("notification_failed", "system:worker"), { label: "系统状态", tone: "system" });
-  assert.deepEqual(caseEventCategory("notification_outcome_unknown", "system:worker"), { label: "系统状态", tone: "system" });
+  assert.deepEqual(caseEventCategory("notification_failed", "system:worker"), { label: "平台状态", tone: "platform" });
+  assert.deepEqual(caseEventCategory("notification_outcome_unknown", "system:worker"), { label: "平台状态", tone: "platform" });
 });
 
 test("audit categories distinguish feedback, approvals and platform operations", () => {

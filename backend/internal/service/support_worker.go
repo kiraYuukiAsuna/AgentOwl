@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"path"
 	"sort"
@@ -592,18 +593,40 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 	}
 	var answer integration.Answer
 	var usage integration.Usage
+	var codeByID map[string]Data
 	reason := ""
 	model, modelErr := s.CurrentModel(ctx)
+	var codeRepo *supportCodeRepo
+	var codeRepoErr error
+	if applicabilityReason == "" && modelErr == nil && model != nil {
+		codeRepo, codeRepoErr = s.loadSupportCodeRepo(ctx, c)
+		if codeRepoErr != nil {
+			if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, codeRepoErr); retryErr != nil {
+				return retryErr
+			} else if retry {
+				return codeRepoErr
+			}
+		}
+	}
 	if applicabilityReason != "" {
 		reason = applicabilityReason
 	} else if modelErr != nil {
 		reason = "模型配置暂不可用，已转交人工"
 	} else if model == nil {
 		reason = "模型尚未配置，无法自动生成回复"
-	} else if len(input.Evidence) == 0 && len(images) == 0 {
-		reason = "没有符合当前渠道权限且有效的知识证据或图片附件，已转交人工"
+	} else if len(input.Evidence) == 0 && len(images) == 0 && codeRepo == nil {
+		if codeRepoErr != nil {
+			reason = "关联代码仓库暂不可读取，且没有有效的知识证据，已转交人工"
+		} else {
+			reason = "没有符合当前渠道权限且有效的知识证据或图片附件，已转交人工"
+		}
 	} else {
-		budget, err := s.ReserveBudget(ctx, "answer:"+Str(r, "id"), int64(total+len(images)*serviceVisionBudgetPerImage+8192))
+		extra := 8192
+		if codeRepo != nil {
+			extra = supportCodeBudgetExtra
+		}
+		reserve := int64(total + len(images)*serviceVisionBudgetPerImage + extra)
+		budget, err := s.ReserveBudget(ctx, "answer:"+Str(r, "id"), reserve)
 		if err != nil {
 			if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {
 				return retryErr
@@ -612,9 +635,13 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 			}
 			reason = "模型预算不可用，已转交人工"
 		} else {
-			answer, usage, err = model.Answer(ctx, input)
+			if codeRepo != nil {
+				answer, usage, codeByID, err = answerWithCodeAgent(ctx, model, input, codeRepo, reserve)
+			} else {
+				answer, usage, err = model.Answer(ctx, input)
+			}
 			if err != nil {
-				_ = s.SettleBudget(ctx, budget, 0)
+				_ = s.SettleBudget(ctx, budget, usage.TotalTokens)
 				if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {
 					return retryErr
 				} else if retry {
@@ -653,6 +680,7 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 		}
 		knowledgeIDs := []string{}
 		imageRefs := []Data{}
+		codeRefs := []Data{}
 		imagesByID := map[string]Data{}
 		for _, meta := range imageMeta {
 			if id := Str(meta, "id"); id != "" {
@@ -664,13 +692,30 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 				imageRefs = append(imageRefs, image)
 				continue
 			}
+			if code, ok := codeByID[id]; ok {
+				codeRefs = append(codeRefs, code)
+				continue
+			}
 			knowledgeIDs = append(knowledgeIDs, id)
 		}
 		used, e := s.evidence(ctx, tx, current, knowledgeIDs)
 		if e != nil {
 			return e
 		}
-		body := boundedText(integration.Redact(answer.Text), 16000)
+		codeUsed, e := s.validateCodeEvidence(ctx, tx, current, codeRefs)
+		if e != nil {
+			var detail *Error
+			if errors.As(e, &detail) && detail.Status == 409 {
+				_, e = tx.Exec(ctx, "UPDATE replies SET status='stale',version=version+1 WHERE id=$1", Str(r, "id"))
+				return e
+			}
+			return e
+		}
+		redactions := []string{}
+		if codeRepo != nil {
+			redactions = codeRepo.knownSecrets
+		}
+		body := boundedText(integration.Redact(answer.Text, redactions...), 16000)
 		// Citation links are rendered by trusted code; model-generated URLs are not
 		// treated as evidence. Public knowledge must itself have been reviewed.
 		if len(used) > 0 {
@@ -685,6 +730,22 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 				}
 			}
 		}
+		if len(codeUsed) > 0 {
+			body += "\n\n代码参考："
+			for i, code := range codeUsed {
+				if i > 0 {
+					body += "；"
+				}
+				label := Str(code, "path")
+				if repoName := Str(code, "repository_name"); repoName != "" {
+					label = repoName + ":" + label
+				}
+				body += label
+				if u := Str(code, "url"); safeReferenceURL(u) {
+					body += " " + u
+				}
+			}
+		}
 		if len(imageRefs) > 0 {
 			body += "\n\n图片依据："
 			for i, image := range imageRefs {
@@ -694,11 +755,11 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 				body += fallback(Str(image, "name"), "image")
 			}
 		}
-		_, e = tx.Exec(ctx, "UPDATE replies SET body=$2,status='draft',evidence_ids=$3,evidence=$4,image_evidence=$5,version=version+1,updated_at=now() WHERE id=$1", Str(r, "id"), body, knowledgeIDs, JSON(used), JSON(imageRefs))
+		_, e = tx.Exec(ctx, "UPDATE replies SET body=$2,status='draft',evidence_ids=$3,evidence=$4,image_evidence=$5,code_evidence=$6,version=version+1,updated_at=now() WHERE id=$1", Str(r, "id"), body, knowledgeIDs, JSON(used), JSON(imageRefs), JSON(codeUsed))
 		if e != nil {
 			return e
 		}
-		if e = caseEvent(ctx, tx, Str(c, "id"), "answer_generated", "system:model", "回复草稿已生成", Data{"reply_id": Str(r, "id"), "usage": usage, "disposition": answer.Disposition, "image_count": len(imageRefs)}); e != nil {
+		if e = caseEvent(ctx, tx, Str(c, "id"), "answer_generated", "system:model", "回复草稿已生成", Data{"reply_id": Str(r, "id"), "usage": usage, "disposition": answer.Disposition, "image_count": len(imageRefs), "code_count": len(codeUsed)}); e != nil {
 			return e
 		}
 		if answer.Disposition != "answer" {
@@ -726,6 +787,9 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 			return nil
 		}
 		action := Data{"reply_id": Str(r, "id"), "reply_version": Num(reply, "version") + 1, "case_id": Str(c, "id"), "case_version": Num(c, "version"), "channel_id": Str(ch, "id"), "channel_version": Num(ch, "version"), "connector_id": Str(co, "id"), "connector_version": Num(co, "version"), "body": body, "evidence": used, "image_evidence": imageMeta, "manual": false, "answer_verified": true, "max_tokens": usage.TotalTokens, "timeout_seconds": 90, "file_count": 0}
+		if len(codeUsed) > 0 {
+			action["code_evidence"] = codeUsed
+		}
 		if Bool(ch, "private") {
 			action["private_channel"], action["external_id"], action["private_actor_id"] = true, Str(ch, "external_id"), Str(ch, "private_actor_id")
 		}
@@ -911,11 +975,10 @@ func (s *Service) syncSupportChannel(ctx context.Context, p Data) error {
 	})
 }
 func copyData(m Data) Data {
-	out := Data{}
-	for k, v := range m {
-		out[k] = v
+	if m == nil {
+		return Data{}
 	}
-	return out
+	return maps.Clone(m)
 }
 
 type sourceDocument struct{ key, title, body, revision, url string }

@@ -237,6 +237,12 @@ export const settingsSections: Record<string, SettingSection> = {
         required: true,
       },
       {
+        key: "repositoryId",
+        label: "关联代码仓库",
+        lookup: "repositories",
+        hint: "绑定后自动答疑可按需只读检索该仓库代码。",
+      },
+      {
         key: "kind",
         label: "渠道类型",
         kind: "select",
@@ -664,6 +670,9 @@ export function settingFields(
           placeholder: "oc_…",
         };
         return { ...field, label: "接收范围" };
+      }
+      if (section === "channels" && field.key === "repositoryId" && provider === "github") {
+        return { ...field, hint: "留空时自动复用该 GitHub 账号关联的代码仓库；绑定后答疑可只读检索仓库代码。" };
       }
       if (section === "channels" && field.key === "replyMode" && provider === "github") {
         return { ...field, options: field.options?.filter((option) => option.value !== "mentions") };

@@ -10,6 +10,24 @@ import (
 	"unicode/utf8"
 )
 
+// ValidateJSONSchema validates raw JSON against an AgentOwl JSON Schema subset
+// (rejecting duplicate keys, trailing data, null arrays, and unknown properties)
+// and unmarshals it into out.
+func ValidateJSONSchema(schemaRaw, data []byte, out any) error {
+	s, err := parseSchema(schemaRaw)
+	if err != nil {
+		return err
+	}
+	v, err := decodeUniqueJSON(data)
+	if err != nil {
+		return err
+	}
+	if err := validateValue(s, v); err != nil {
+		return err
+	}
+	return json.Unmarshal(data, out)
+}
+
 // This deliberately supports only the schema subset used by AgentOwl tools and outputs.
 // Unsupported keywords fail before an HTTP call instead of silently weakening validation.
 func parseSchema(raw []byte) (map[string]any, error) {

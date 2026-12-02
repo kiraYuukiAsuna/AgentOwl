@@ -289,10 +289,7 @@ func (s *Service) persistPreparedStep(ctx context.Context, task, repo Data, stag
 		// Serialize preparation with both settings saves before locking task or
 		// approval rows. Save holds the same single-setting lock until its old
 		// approvals are invalidated; execution then model is the shared order.
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690107)"); e != nil {
-			return e
-		}
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('system_settings:model',0))"); e != nil {
+		if e := lockExecutionSettings(ctx, tx); e != nil {
 			return e
 		}
 		settings, e := readExecutionSettings(ctx, tx)
@@ -400,7 +397,7 @@ func changedPaths(before, after []runner.File) []string {
 }
 
 func contextRefTokens(value string) int {
-	n, err := runner.EstimateTextTokens(value)
+	n, err := EstimateTextTokens(value)
 	if err != nil {
 		return len(value)
 	}
@@ -438,7 +435,7 @@ func (s *Service) buildContextManifest(ctx context.Context, input Data) runner.C
 	addArtifact("test_log", "artifact", "Test log", Str(input, "test_log_artifact_id"))
 	addArtifact("tools_log", "artifact", "Tool log", Str(input, "tools_artifact_id"))
 	if len(manifest.Refs) > 0 {
-		if tokens, err := runner.EstimateJSONTokens(manifest); err == nil {
+		if tokens, err := EstimateJSONTokens(manifest); err == nil {
 			manifest.TokenBudget = tokens
 		}
 	}
@@ -450,10 +447,7 @@ func (s *Service) executeApproval(ctx context.Context, id string) error {
 	e := s.transaction(ctx, func(tx pgx.Tx) error {
 		// Keep approval execution and settings invalidation on the same lock
 		// order, so saving cannot race creation of an attempt or pending PR.
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690107)"); e != nil {
-			return e
-		}
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('system_settings:model',0))"); e != nil {
+		if e := lockExecutionSettings(ctx, tx); e != nil {
 			return e
 		}
 		ap, e := locked(ctx, tx, "approvals", id)
@@ -625,10 +619,7 @@ func (s *Service) AuthorizeRun(ctx context.Context, p Data) (Data, error) {
 	e := s.transaction(ctx, func(tx pgx.Tx) error {
 		// Match configuration saves and publication/preparation before any row
 		// locks. A save either precedes this permit or observes an admitted run.
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690107)"); e != nil {
-			return e
-		}
-		if _, e := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('system_settings:model',0))"); e != nil {
+		if e := lockExecutionSettings(ctx, tx); e != nil {
 			return e
 		}
 		r, e := locked(ctx, tx, "run_attempts", Str(p, "run_id"))

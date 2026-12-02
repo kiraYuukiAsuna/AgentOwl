@@ -152,7 +152,7 @@ func (s *Service) SaveExecutionSettings(ctx context.Context, tx pgx.Tx, a Actor,
 			return nil, Fail(422, "resource_limits_unsupported", "当前宿主不支持 CPU、内存和进程数硬限制")
 		}
 	}
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(728690107)"); err != nil {
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", executionSettingsLock); err != nil {
 		return nil, err
 	}
 	old, err := readExecutionSettings(ctx, tx)

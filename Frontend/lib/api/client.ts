@@ -31,6 +31,8 @@ import type {
   ReplyRequest,
   Repository,
   RuntimeMachine,
+  TaskInputAction_action,
+  TaskThreadChange_relation,
   User,
   VersionRequest,
 } from "./generated/models";
@@ -51,71 +53,6 @@ export class ApiError extends Error {
 let sdk: AgentOwlClient | undefined;
 let csrfToken = "";
 const uncertainRequests = new Map<string, string>();
-
-const settingResourcePaths: Record<SettingsResource, string> = {
-  connectors: "connectors",
-  channels: "channels",
-  repositories: "repositories",
-  runtimeMachines: "runtime-machines",
-  policies: "policies",
-  principals: "principals",
-  identityBindings: "identity-bindings",
-  ownerRoutes: "owner-routes",
-  knowledgeSources: "knowledge-sources",
-};
-
-async function rawMutation(path: string, method: string, body: Record<string, unknown>) {
-  const text = JSON.stringify(body);
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (csrfToken) headers.set("X-CSRF-Token", csrfToken);
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(`${method}:${path}:${text}`),
-  );
-  const fingerprint = Array.from(new Uint8Array(digest))
-    .map((byte) => byte.toString(16).padStart(2, "0"))
-    .join("");
-  const key = uncertainRequests.get(fingerprint) ?? crypto.randomUUID();
-  uncertainRequests.set(fingerprint, key);
-  headers.set("Idempotency-Key", key);
-  let response: Response;
-  try {
-    response = await fetch(`${window.location.origin}${path}`, {
-      method,
-      headers,
-      body: text,
-      credentials: "same-origin",
-      cache: "no-store",
-    });
-  } catch {
-    throw new ApiError(
-      0,
-      "网络连接中断，暂无法确认操作是否生效。请勿改动内容，直接重试即可避免重复提交。",
-    );
-  }
-  if (response.ok || response.status < 500) uncertainRequests.delete(fingerprint);
-  if (!response.ok) {
-    const problem = (await response
-      .clone()
-      .json()
-      .catch(() => ({}))) as {
-      detail?: string;
-      title?: string;
-      code?: string;
-    };
-    if (response.status === 401 && path !== "/api/v1/me" && path !== "/auth/login")
-      void mutate("me");
-    if (response.status === 409)
-      void mutate((key) => typeof key !== "string" || key !== "me");
-    const message = problem.detail || problem.title || `请求失败（${response.status}）`;
-    throw new ApiError(
-      response.status,
-      response.status === 409 ? `${message.replace(/。+$/, "")}。请刷新页面后重试。` : message,
-      problem.code,
-    );
-  }
-  return response.json().catch(() => undefined) as Promise<unknown>;
-}
 
 function client() {
   if (sdk) return sdk;
@@ -222,13 +159,12 @@ export const api = {
     uncertainRequests.clear();
     await mutate(() => true, undefined, { revalidate: false });
   },
-  updateProfile: (body: Record<string, unknown>) =>
-    rawMutation("/api/v1/me", "PATCH", {
-      expected_version: body.expectedVersion ?? body.expected_version ?? 0,
-      name: body.name,
-      current_password: body.currentPassword ?? body.current_password ?? "",
-      new_password: body.newPassword ?? body.new_password ?? "",
-    }),
+  updateProfile: (body: User) => resource().me.patch(body),
+  myIdentities: () => resource().me.identities.get(),
+  bindIdentity: (connectorId: string) =>
+    resource().me.identities.bind.post({ connectorId }),
+  unbindIdentity: (id: string, expectedVersion: number) =>
+    resource().me.identities.byId(id).delete({ expectedVersion }),
   dashboard: () => resource().dashboard.get(),
   cases: (q?: ListQuery) => resource().cases.get(query(q)),
   case: (id: string) => resource().cases.byId(id).get(),
@@ -258,12 +194,51 @@ export const api = {
   approval: (id: string) => resource().approvals.byId(id).get(),
   decide: (id: string, body: Decision) =>
     resource().approvals.byId(id).decisions.post(body),
+  reevaluateAdmission: (id: string) =>
+    resource().admissionDecisions.byId(id).actions.post({ action: "reevaluate" }),
   tasks: (q?: ListQuery) => resource().developmentTasks.get(query(q)),
   task: (id: string) => resource().developmentTasks.byId(id).get(),
+  taskRuntime: (id: string, cursor?: string) =>
+    resource()
+      .developmentTasks.byId(id)
+      .runtime.get({ queryParameters: cursor ? { cursor } : {} }),
+  sourceThreads: (q?: string, cursor?: string) =>
+    resource().sourceThreads.get({
+      queryParameters: {
+        ...(q ? { q } : {}),
+        ...(cursor ? { cursor } : {}),
+      },
+    }),
   taskAction: (id: string, body: Action) =>
     resource().developmentTasks.byId(id).actions.post(body),
   reviseTask: (id: string, body: Confirmation) =>
     resource().developmentTasks.byId(id).revisions.post(body),
+  addTaskInput: (id: string, body: string, expectedVersion: number) =>
+    resource().developmentTasks.byId(id).inputs.post({ body, expectedVersion }),
+  taskInputAction: (
+    id: string,
+    inputId: string,
+    action: TaskInputAction_action,
+    expectedVersion: number,
+  ) =>
+    resource()
+      .developmentTasks.byId(id)
+      .inputs.byInput_id(inputId)
+      .actions.post({ action, expectedVersion }),
+  attachTaskThread: (
+    id: string,
+    threadId: string,
+    relation: TaskThreadChange_relation,
+    expectedVersion: number,
+  ) =>
+    resource()
+      .developmentTasks.byId(id)
+      .threads.post({ threadId, relation, expectedVersion }),
+  detachTaskThread: (id: string, threadId: string, expectedVersion: number) =>
+    resource()
+      .developmentTasks.byId(id)
+      .threads.byThread_id(threadId)
+      .delete({ expectedVersion }),
   runEvents: (id: string, q?: ListQuery) =>
     resource().runAttempts.byId(id).events.get(query(q)),
   artifactContent: (id: string) => resource().artifacts.byId(id).content.get(),
@@ -368,11 +343,27 @@ export const api = {
           .patch(body as KnowledgeSource);
     }
   },
-  deleteSetting(name: SettingsResource, id: string, body: Record<string, unknown>) {
-    return rawMutation(`/api/v1/${settingResourcePaths[name]}/${id}`, "DELETE", {
-      expected_version: body.expectedVersion ?? body.expected_version ?? 0,
-      force: Boolean(body.force),
-    });
+  deleteSetting(name: SettingsResource, id: string, body: VersionRequest) {
+    switch (name) {
+      case "connectors":
+        return resource().connectors.byId(id).delete(body);
+      case "channels":
+        return resource().channels.byId(id).delete(body);
+      case "repositories":
+        return resource().repositories.byId(id).delete(body);
+      case "runtimeMachines":
+        return resource().runtimeMachines.byId(id).delete(body);
+      case "policies":
+        return resource().policies.byId(id).delete(body);
+      case "principals":
+        return resource().principals.byId(id).delete(body);
+      case "identityBindings":
+        return resource().identityBindings.byId(id).delete(body);
+      case "ownerRoutes":
+        return resource().ownerRoutes.byId(id).delete(body);
+      case "knowledgeSources":
+        return resource().knowledgeSources.byId(id).delete(body);
+    }
   },
   settingAction(
     name: SettingsResource,
@@ -396,11 +387,3 @@ export function useMe() {
     shouldRetryOnError: false,
   });
 }
-
-export async function runtimeRead<T>(path: string): Promise<T> {
-  const response = await fetch(path, { credentials: "same-origin", cache: "no-store" });
-  const body = await response.json();
-  if (!response.ok) throw new ApiError(response.status, body.detail || body.title || "加载失败", body.code);
-  return body as T;
-}
-export const runtimeWrite = rawMutation;

@@ -171,56 +171,14 @@ func (l *LarkClient) ParseWebhook(headers http.Header, body []byte) (LarkInbound
 }
 
 func (l *LarkClient) ParseCardAction(headers http.Header, body []byte) (LarkInbound, error) {
-	if int64(len(body)) > l.client.maxBytes || len(body) == 0 {
-		return LarkInbound{}, ErrInvalidWebhook
-	}
-	if _, err := decodeUniqueJSON(body); err != nil {
-		return LarkInbound{}, ErrInvalidWebhook
-	}
-	rawBody := body
-	var encrypted struct {
-		Encrypt string `json:"encrypt"`
-	}
-	if json.Unmarshal(body, &encrypted) != nil {
-		return LarkInbound{}, ErrInvalidWebhook
-	}
-	if encrypted.Encrypt != "" {
-		plain, err := decryptLark(encrypted.Encrypt, l.config.EncryptKey)
-		if err != nil {
-			return LarkInbound{}, ErrInvalidWebhook
-		}
-		if _, err = decodeUniqueJSON(plain); err != nil {
-			return LarkInbound{}, ErrInvalidWebhook
-		}
-		body = plain
-	}
-	var env larkEnvelope
-	if json.Unmarshal(body, &env) != nil {
-		return LarkInbound{}, ErrInvalidWebhook
-	}
-	if env.Schema == "2.0" || env.Header.EventType != "" {
-		if err := l.verifySignature(headers, rawBody); err != nil {
-			return LarkInbound{}, err
-		}
-		if env.Schema != "2.0" || env.Header.EventType != "card.action.trigger" || !secureEqual(env.Header.Token, l.config.VerificationToken) || env.Header.AppID != l.config.AppID || env.Header.TenantKey != l.config.TenantKey {
-			return LarkInbound{}, ErrInvalidWebhook
-		}
-		return l.parseEventEnvelope(env)
-	}
-	var card cardActionCallback
-	if json.Unmarshal(body, &card) != nil {
-		return LarkInbound{}, ErrInvalidWebhook
-	}
-	if card.Type == "url_verification" {
-		if !secureEqual(card.Token, l.config.VerificationToken) || card.Challenge == "" {
-			return LarkInbound{}, ErrInvalidWebhook
-		}
-		return LarkInbound{Challenge: card.Challenge}, nil
-	}
-	if err := l.verifyCardActionSignature(headers, rawBody); err != nil {
+	in, err := l.ParseWebhook(headers, body)
+	if err != nil {
 		return LarkInbound{}, err
 	}
-	return l.parseCardActionCallback(card, body)
+	if in.Challenge == "" && in.CardAction == nil {
+		return LarkInbound{}, ErrInvalidWebhook
+	}
+	return in, nil
 }
 
 // ParseLongConnectionEvent is only for events delivered by the authenticated SDK connection.
@@ -768,15 +726,6 @@ func (l *LarkClient) GetMessage(ctx context.Context, id string) ([]Message, erro
 	}
 	err := l.api(ctx, http.MethodGet, "/open-apis/im/v1/messages/"+url.PathEscape(id), nil, nil, &out)
 	return out.Items, err
-}
-
-// A UUID-only send cannot be reliably looked up by the supported message APIs.
-// Keep an unknown operation pending rather than inferring failure from absence.
-func (l *LarkClient) LookupMessage(ctx context.Context, messageID string) ([]Message, error) {
-	if messageID == "" {
-		return nil, ErrUnsupportedOperation
-	}
-	return l.GetMessage(ctx, messageID)
 }
 
 func (l *LarkClient) FetchResource(ctx context.Context, messageID, fileKey, kind string) ([]byte, error) {

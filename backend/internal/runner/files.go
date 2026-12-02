@@ -85,6 +85,50 @@ func storeSnapshot(root string, files []File) error {
 	return nil
 }
 
+func listWorkspacePaths(root string, maxBytes int64, maxFiles int) ([]string, error) {
+	if maxBytes < 0 || maxFiles < 0 {
+		return nil, errors.New("invalid workspace quota")
+	}
+	var names []string
+	var total int64
+	err := filepath.WalkDir(root, func(name string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if name == root {
+			return nil
+		}
+		rel, err := filepath.Rel(root, name)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if err := validPath(rel); err != nil {
+			return err
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			return errors.New("symbolic link in workspace")
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return errors.New("non-regular workspace file")
+		}
+		if info.Size() < 0 || maxBytes > 0 && (total > maxBytes || info.Size() > maxBytes-total) || maxFiles > 0 && len(names) >= maxFiles {
+			return errors.New("workspace quota exceeded")
+		}
+		total = addSize(total, info.Size())
+		names = append(names, rel)
+		return nil
+	})
+	return names, err
+}
+
 func readSnapshot(root string, maxBytes int64, maxFiles int) ([]File, error) {
 	if maxBytes < 0 || maxFiles < 0 {
 		return nil, errors.New("invalid workspace quota")

@@ -365,7 +365,28 @@ type Answer struct {
 	MissingInfo []string `json:"missing_info"`
 }
 
-var answerSchema = json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"disposition":{"type":"string","enum":["answer","clarify","escalate"]},"text":{"type":"string","minLength":1,"maxLength":12000},"citation_ids":{"type":"array","items":{"type":"string"},"maxItems":20},"missing_info":{"type":"array","items":{"type":"string","maxLength":256},"maxItems":12}},"required":["disposition","text","citation_ids","missing_info"]}`)
+var AnswerSchema = json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"disposition":{"type":"string","enum":["answer","clarify","escalate"]},"text":{"type":"string","minLength":1,"maxLength":12000},"citation_ids":{"type":"array","items":{"type":"string"},"maxItems":20},"missing_info":{"type":"array","items":{"type":"string","maxLength":256},"maxItems":12}},"required":["disposition","text","citation_ids","missing_info"]}`)
+
+func ValidateAnswer(raw []byte, allowed map[string]bool) (Answer, error) {
+	var out Answer
+	if err := strictDecode(raw, &out); err != nil {
+		return out, err
+	}
+	if out.Disposition == "answer" && len(out.CitationIDs) == 0 {
+		return out, ErrInvalidModelOutput
+	}
+	seen := map[string]bool{}
+	for _, id := range out.CitationIDs {
+		if !allowed[id] || seen[id] {
+			return out, ErrInvalidModelOutput
+		}
+		seen[id] = true
+	}
+	if out.Disposition == "clarify" && len(out.MissingInfo) == 0 {
+		return out, ErrInvalidModelOutput
+	}
+	return out, nil
+}
 
 func (m *ModelClient) Answer(ctx context.Context, input AnswerInput) (Answer, Usage, error) {
 	allowed := map[string]bool{}
@@ -414,26 +435,10 @@ func (m *ModelClient) Answer(ctx context.Context, input AnswerInput) (Answer, Us
 	if err != nil {
 		return Answer{}, Usage{}, err
 	}
-	resp, err := m.Complete(ctx, ChatRequest{Messages: messages, ResponseSchema: &JSONSchema{Name: "support_answer", Schema: answerSchema}, MaxTokens: 4000})
-	var out Answer
+	resp, err := m.Complete(ctx, ChatRequest{Messages: messages, ResponseSchema: &JSONSchema{Name: "support_answer", Schema: AnswerSchema}, MaxTokens: 4000})
 	if err != nil {
-		return out, resp.Usage, err
+		return Answer{}, resp.Usage, err
 	}
-	if err = strictDecode([]byte(resp.Message.Content), &out); err != nil {
-		return out, resp.Usage, err
-	}
-	if out.Disposition == "answer" && len(out.CitationIDs) == 0 {
-		return out, resp.Usage, ErrInvalidModelOutput
-	}
-	seen := map[string]bool{}
-	for _, id := range out.CitationIDs {
-		if !allowed[id] || seen[id] {
-			return out, resp.Usage, ErrInvalidModelOutput
-		}
-		seen[id] = true
-	}
-	if out.Disposition == "clarify" && len(out.MissingInfo) == 0 {
-		return out, resp.Usage, ErrInvalidModelOutput
-	}
-	return out, resp.Usage, nil
+	out, err := ValidateAnswer([]byte(resp.Message.Content), allowed)
+	return out, resp.Usage, err
 }

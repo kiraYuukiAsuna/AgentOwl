@@ -135,91 +135,6 @@ export interface AdmissionDecisionList extends AdditionalDataHolder, Parsable {
      */
     version?: number | null;
 }
-export interface AdmissionRule extends AdditionalDataHolder, Parsable {
-    /**
-     * The allow_bot property
-     */
-    allowBot?: boolean | null;
-    /**
-     * The allowed_paths property
-     */
-    allowedPaths?: string[] | null;
-    /**
-     * The channel_id property
-     */
-    channelId?: Guid | null;
-    /**
-     * The condition property
-     */
-    condition?: string | null;
-    /**
-     * The enabled property
-     */
-    enabled?: boolean | null;
-    /**
-     * The expected_version property
-     */
-    expectedVersion?: number | null;
-    /**
-     * The followup_mode property
-     */
-    followupMode?: AdmissionRule_followup_mode | null;
-    /**
-     * The id property
-     */
-    id?: Guid | null;
-    /**
-     * The name property
-     */
-    name?: string | null;
-    /**
-     * The repository_id property
-     */
-    repositoryId?: Guid | null;
-    /**
-     * The sender_types property
-     */
-    senderTypes?: AdmissionRule_sender_types[] | null;
-    /**
-     * The sponsor_principal_id property
-     */
-    sponsorPrincipalId?: Guid | null;
-    /**
-     * The version property
-     */
-    version?: number | null;
-}
-export type AdmissionRule_followup_mode = (typeof AdmissionRule_followup_modeObject)[keyof typeof AdmissionRule_followup_modeObject];
-export type AdmissionRule_sender_types = (typeof AdmissionRule_sender_typesObject)[keyof typeof AdmissionRule_sender_typesObject];
-export interface AdmissionRuleList extends AdditionalDataHolder, Parsable {
-    /**
-     * The items property
-     */
-    items?: AdmissionRule[] | null;
-    /**
-     * The next_cursor property
-     */
-    nextCursor?: string | null;
-    /**
-     * The version property
-     */
-    version?: number | null;
-}
-export interface AdmissionSettings extends AdditionalDataHolder, Parsable {
-    /**
-     * The expected_version property
-     */
-    expectedVersion?: number | null;
-    /**
-     * The mode property
-     */
-    mode?: AdmissionSettings_mode | null;
-    /**
-     * The version property
-     */
-    version?: number | null;
-}
-export type AdmissionSettings_mode = (typeof AdmissionSettings_modeObject)[keyof typeof AdmissionSettings_modeObject];
 export interface Approval extends Parsable {
     /**
      * The action property
@@ -642,6 +557,10 @@ export interface Channel extends Parsable {
      */
     replyMode?: string | null;
     /**
+     * Optional repository bound to this channel for read-only code retrieval during support Q&A.
+     */
+    repositoryId?: string | null;
+    /**
      * The updated_at property
      */
     updatedAt?: string | null;
@@ -980,33 +899,6 @@ export function createAdmissionDecisionListFromDiscriminatorValue(parseNode: Par
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {AdmissionRule}
- */
-// @ts-ignore
-export function createAdmissionRuleFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoAdmissionRule;
-}
-/**
- * Creates a new instance of the appropriate class based on discriminator value
- * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {AdmissionRuleList}
- */
-// @ts-ignore
-export function createAdmissionRuleListFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoAdmissionRuleList;
-}
-/**
- * Creates a new instance of the appropriate class based on discriminator value
- * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {AdmissionSettings}
- */
-// @ts-ignore
-export function createAdmissionSettingsFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoAdmissionSettings;
-}
-/**
- * Creates a new instance of the appropriate class based on discriminator value
- * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {Approval_action}
  */
 // @ts-ignore
@@ -1246,6 +1138,15 @@ export function createDashboardFromDiscriminatorValue(parseNode: ParseNode | und
 // @ts-ignore
 export function createDecisionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoDecision;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {DeleteResult}
+ */
+// @ts-ignore
+export function createDeleteResultFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoDeleteResult;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1565,6 +1466,15 @@ export function createRelationFromDiscriminatorValue(parseNode: ParseNode | unde
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {Reply_code_evidence}
+ */
+// @ts-ignore
+export function createReply_code_evidenceFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoReply_code_evidence;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {Reply_image_evidence}
  */
 // @ts-ignore
@@ -1759,6 +1669,15 @@ export function createTaskEventFromDiscriminatorValue(parseNode: ParseNode | und
 // @ts-ignore
 export function createTaskFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoTask;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {TaskInput_actor_ref}
+ */
+// @ts-ignore
+export function createTaskInput_actor_refFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoTaskInput_actor_ref;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2059,6 +1978,16 @@ export interface Decision extends Parsable {
      */
     reason?: string | null;
 }
+export interface DeleteResult extends Parsable {
+    /**
+     * The deleted property
+     */
+    deleted?: boolean | null;
+    /**
+     * The id property
+     */
+    id?: string | null;
+}
 /**
  * The deserialization information for the current model
  * @param Action The instance to deserialize into.
@@ -2146,55 +2075,6 @@ export function deserializeIntoAdmissionDecisionList(admissionDecisionList: Part
         "items": n => { admissionDecisionList.items = n.getCollectionOfObjectValues<AdmissionDecision>(createAdmissionDecisionFromDiscriminatorValue); },
         "next_cursor": n => { admissionDecisionList.nextCursor = n.getStringValue(); },
         "version": n => { admissionDecisionList.version = n.getNumberValue(); },
-    }
-}
-/**
- * The deserialization information for the current model
- * @param AdmissionRule The instance to deserialize into.
- * @returns {Record<string, (node: ParseNode) => void>}
- */
-// @ts-ignore
-export function deserializeIntoAdmissionRule(admissionRule: Partial<AdmissionRule> | undefined = {}) : Record<string, (node: ParseNode) => void> {
-    return {
-        "allow_bot": n => { admissionRule.allowBot = n.getBooleanValue(); },
-        "allowed_paths": n => { admissionRule.allowedPaths = n.getCollectionOfPrimitiveValues<string>("string"); },
-        "channel_id": n => { admissionRule.channelId = n.getGuidValue(); },
-        "condition": n => { admissionRule.condition = n.getStringValue(); },
-        "enabled": n => { admissionRule.enabled = n.getBooleanValue(); },
-        "expected_version": n => { admissionRule.expectedVersion = n.getNumberValue(); },
-        "followup_mode": n => { admissionRule.followupMode = n.getEnumValue<AdmissionRule_followup_mode>(AdmissionRule_followup_modeObject); },
-        "id": n => { admissionRule.id = n.getGuidValue(); },
-        "name": n => { admissionRule.name = n.getStringValue(); },
-        "repository_id": n => { admissionRule.repositoryId = n.getGuidValue(); },
-        "sender_types": n => { admissionRule.senderTypes = n.getCollectionOfEnumValues<AdmissionRule_sender_types>(AdmissionRule_sender_typesObject); },
-        "sponsor_principal_id": n => { admissionRule.sponsorPrincipalId = n.getGuidValue(); },
-        "version": n => { admissionRule.version = n.getNumberValue(); },
-    }
-}
-/**
- * The deserialization information for the current model
- * @param AdmissionRuleList The instance to deserialize into.
- * @returns {Record<string, (node: ParseNode) => void>}
- */
-// @ts-ignore
-export function deserializeIntoAdmissionRuleList(admissionRuleList: Partial<AdmissionRuleList> | undefined = {}) : Record<string, (node: ParseNode) => void> {
-    return {
-        "items": n => { admissionRuleList.items = n.getCollectionOfObjectValues<AdmissionRule>(createAdmissionRuleFromDiscriminatorValue); },
-        "next_cursor": n => { admissionRuleList.nextCursor = n.getStringValue(); },
-        "version": n => { admissionRuleList.version = n.getNumberValue(); },
-    }
-}
-/**
- * The deserialization information for the current model
- * @param AdmissionSettings The instance to deserialize into.
- * @returns {Record<string, (node: ParseNode) => void>}
- */
-// @ts-ignore
-export function deserializeIntoAdmissionSettings(admissionSettings: Partial<AdmissionSettings> | undefined = {}) : Record<string, (node: ParseNode) => void> {
-    return {
-        "expected_version": n => { admissionSettings.expectedVersion = n.getNumberValue(); },
-        "mode": n => { admissionSettings.mode = n.getEnumValue<AdmissionSettings_mode>(AdmissionSettings_modeObject); },
-        "version": n => { admissionSettings.version = n.getNumberValue(); },
     }
 }
 /**
@@ -2442,6 +2322,7 @@ export function deserializeIntoChannel(channel: Partial<Channel> | undefined = {
         "poll_interval_minutes": n => { channel.pollIntervalMinutes = n.getNumberValue() ?? 0; },
         "poll_last_error": n => { channel.pollLastError = n.getStringValue(); },
         "reply_mode": n => { channel.replyMode = n.getStringValue(); },
+        "repository_id": n => { channel.repositoryId = n.getStringValue(); },
         "updated_at": n => { channel.updatedAt = n.getStringValue(); },
         "version": n => { channel.version = n.getNumberValue(); },
         "visibility": n => { channel.visibility = n.getStringValue(); },
@@ -2640,6 +2521,18 @@ export function deserializeIntoDecision(decision: Partial<Decision> | undefined 
         "decision": n => { decision.decision = n.getStringValue(); },
         "expected_version": n => { decision.expectedVersion = n.getNumberValue(); },
         "reason": n => { decision.reason = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param DeleteResult The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoDeleteResult(deleteResult: Partial<DeleteResult> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "deleted": n => { deleteResult.deleted = n.getBooleanValue(); },
+        "id": n => { deleteResult.id = n.getStringValue(); },
     }
 }
 /**
@@ -3251,6 +3144,7 @@ export function deserializeIntoReply(reply: Partial<Reply> | undefined = {}) : R
         "author_id": n => { reply.authorId = n.getStringValue(); },
         "body": n => { reply.body = n.getStringValue(); },
         "case_id": n => { reply.caseId = n.getStringValue(); },
+        "code_evidence": n => { reply.codeEvidence = n.getCollectionOfObjectValues<Reply_code_evidence>(createReply_code_evidenceFromDiscriminatorValue); },
         "created_at": n => { reply.createdAt = n.getStringValue(); },
         "evidence_ids": n => { reply.evidenceIds = n.getCollectionOfPrimitiveValues<string>("string"); },
         "external_operation_id": n => { reply.externalOperationId = n.getStringValue(); },
@@ -3259,6 +3153,16 @@ export function deserializeIntoReply(reply: Partial<Reply> | undefined = {}) : R
         "status": n => { reply.status = n.getStringValue(); },
         "updated_at": n => { reply.updatedAt = n.getStringValue(); },
         "version": n => { reply.version = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param Reply_code_evidence The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoReply_code_evidence(reply_code_evidence: Partial<Reply_code_evidence> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
     }
 }
 /**
@@ -3626,6 +3530,7 @@ export function deserializeIntoTaskEvent_metadata(taskEvent_metadata: Partial<Ta
 // @ts-ignore
 export function deserializeIntoTaskInput(taskInput: Partial<TaskInput> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "actor_ref": n => { taskInput.actorRef = n.getObjectValue<TaskInput_actor_ref>(createTaskInput_actor_refFromDiscriminatorValue); },
         "applied_revision": n => { taskInput.appliedRevision = n.getNumberValue(); },
         "body": n => { taskInput.body = n.getStringValue(); },
         "digest": n => { taskInput.digest = n.getStringValue(); },
@@ -3640,6 +3545,19 @@ export function deserializeIntoTaskInput(taskInput: Partial<TaskInput> | undefin
         "source_version": n => { taskInput.sourceVersion = n.getNumberValue(); },
         "task_id": n => { taskInput.taskId = n.getGuidValue(); },
         "thread_id": n => { taskInput.threadId = n.getGuidValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param TaskInput_actor_ref The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoTaskInput_actor_ref(taskInput_actor_ref: Partial<TaskInput_actor_ref> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "name": n => { taskInput_actor_ref.name = n.getStringValue(); },
+        "principal_id": n => { taskInput_actor_ref.principalId = n.getStringValue(); },
+        "subject_id": n => { taskInput_actor_ref.subjectId = n.getStringValue(); },
     }
 }
 /**
@@ -4020,6 +3938,7 @@ export function deserializeIntoUserList(userList: Partial<UserList> | undefined 
 export function deserializeIntoVersionRequest(versionRequest: Partial<VersionRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "expected_version": n => { versionRequest.expectedVersion = n.getNumberValue(); },
+        "force": n => { versionRequest.force = n.getBooleanValue(); },
         "reason": n => { versionRequest.reason = n.getStringValue(); },
     }
 }
@@ -5110,6 +5029,10 @@ export interface Reply extends Parsable {
      */
     caseId?: string | null;
     /**
+     * The code_evidence property
+     */
+    codeEvidence?: Reply_code_evidence[] | null;
+    /**
      * The created_at property
      */
     createdAt?: string | null;
@@ -5141,6 +5064,8 @@ export interface Reply extends Parsable {
      * The version property
      */
     version?: number | null;
+}
+export interface Reply_code_evidence extends AdditionalDataHolder, Parsable {
 }
 export interface Reply_image_evidence extends AdditionalDataHolder, Parsable {
 }
@@ -5628,59 +5553,6 @@ export function serializeAdmissionDecisionList(writer: SerializationWriter, admi
 }
 /**
  * Serializes information the current object
- * @param AdmissionRule The instance to serialize from.
- * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
- * @param writer Serialization writer to use to serialize this model
- */
-// @ts-ignore
-export function serializeAdmissionRule(writer: SerializationWriter, admissionRule: Partial<AdmissionRule> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!admissionRule || isSerializingDerivedType) { return; }
-    writer.writeBooleanValue("allow_bot", admissionRule.allowBot);
-    writer.writeCollectionOfPrimitiveValues<string>("allowed_paths", admissionRule.allowedPaths);
-    writer.writeGuidValue("channel_id", admissionRule.channelId);
-    writer.writeStringValue("condition", admissionRule.condition);
-    writer.writeBooleanValue("enabled", admissionRule.enabled);
-    writer.writeNumberValue("expected_version", admissionRule.expectedVersion);
-    writer.writeEnumValue<AdmissionRule_followup_mode>("followup_mode", admissionRule.followupMode);
-    writer.writeGuidValue("id", admissionRule.id);
-    writer.writeStringValue("name", admissionRule.name);
-    writer.writeGuidValue("repository_id", admissionRule.repositoryId);
-    if(admissionRule.senderTypes)
-    writer.writeCollectionOfEnumValues<AdmissionRule_sender_types>("sender_types", admissionRule.senderTypes);
-    writer.writeGuidValue("sponsor_principal_id", admissionRule.sponsorPrincipalId);
-    writer.writeNumberValue("version", admissionRule.version);
-    writer.writeAdditionalData(admissionRule.additionalData);
-}
-/**
- * Serializes information the current object
- * @param AdmissionRuleList The instance to serialize from.
- * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
- * @param writer Serialization writer to use to serialize this model
- */
-// @ts-ignore
-export function serializeAdmissionRuleList(writer: SerializationWriter, admissionRuleList: Partial<AdmissionRuleList> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!admissionRuleList || isSerializingDerivedType) { return; }
-    writer.writeCollectionOfObjectValues<AdmissionRule>("items", admissionRuleList.items, serializeAdmissionRule);
-    writer.writeStringValue("next_cursor", admissionRuleList.nextCursor);
-    writer.writeNumberValue("version", admissionRuleList.version);
-    writer.writeAdditionalData(admissionRuleList.additionalData);
-}
-/**
- * Serializes information the current object
- * @param AdmissionSettings The instance to serialize from.
- * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
- * @param writer Serialization writer to use to serialize this model
- */
-// @ts-ignore
-export function serializeAdmissionSettings(writer: SerializationWriter, admissionSettings: Partial<AdmissionSettings> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!admissionSettings || isSerializingDerivedType) { return; }
-    writer.writeNumberValue("expected_version", admissionSettings.expectedVersion);
-    writer.writeEnumValue<AdmissionSettings_mode>("mode", admissionSettings.mode);
-    writer.writeNumberValue("version", admissionSettings.version);
-    writer.writeAdditionalData(admissionSettings.additionalData);
-}
-/**
- * Serializes information the current object
  * @param Approval The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -5926,6 +5798,7 @@ export function serializeChannel(writer: SerializationWriter, channel: Partial<C
     writer.writeStringValue("name", channel.name);
     writer.writeNumberValue("poll_interval_minutes", channel.pollIntervalMinutes ?? 0);
     writer.writeStringValue("reply_mode", channel.replyMode);
+    writer.writeStringValue("repository_id", channel.repositoryId);
     writer.writeStringValue("updated_at", channel.updatedAt);
     writer.writeNumberValue("version", channel.version);
     writer.writeStringValue("visibility", channel.visibility);
@@ -6126,6 +5999,18 @@ export function serializeDecision(writer: SerializationWriter, decision: Partial
     writer.writeStringValue("decision", decision.decision);
     writer.writeNumberValue("expected_version", decision.expectedVersion);
     writer.writeStringValue("reason", decision.reason);
+}
+/**
+ * Serializes information the current object
+ * @param DeleteResult The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeDeleteResult(writer: SerializationWriter, deleteResult: Partial<DeleteResult> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!deleteResult || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("deleted", deleteResult.deleted);
+    writer.writeStringValue("id", deleteResult.id);
 }
 /**
  * Serializes information the current object
@@ -6730,6 +6615,7 @@ export function serializeReply(writer: SerializationWriter, reply: Partial<Reply
     writer.writeStringValue("author_id", reply.authorId);
     writer.writeStringValue("body", reply.body);
     writer.writeStringValue("case_id", reply.caseId);
+    writer.writeCollectionOfObjectValues<Reply_code_evidence>("code_evidence", reply.codeEvidence, serializeReply_code_evidence);
     writer.writeStringValue("created_at", reply.createdAt);
     writer.writeCollectionOfPrimitiveValues<string>("evidence_ids", reply.evidenceIds);
     writer.writeStringValue("external_operation_id", reply.externalOperationId);
@@ -6738,6 +6624,17 @@ export function serializeReply(writer: SerializationWriter, reply: Partial<Reply
     writer.writeStringValue("status", reply.status);
     writer.writeStringValue("updated_at", reply.updatedAt);
     writer.writeNumberValue("version", reply.version);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param Reply_code_evidence The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeReply_code_evidence(writer: SerializationWriter, reply_code_evidence: Partial<Reply_code_evidence> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!reply_code_evidence || isSerializingDerivedType) { return; }
+    writer.writeAdditionalData(reply_code_evidence.additionalData);
 }
 /**
  * Serializes information the current object
@@ -7115,6 +7012,7 @@ export function serializeTaskEvent_metadata(writer: SerializationWriter, taskEve
 // @ts-ignore
 export function serializeTaskInput(writer: SerializationWriter, taskInput: Partial<TaskInput> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!taskInput || isSerializingDerivedType) { return; }
+    writer.writeObjectValue<TaskInput_actor_ref>("actor_ref", taskInput.actorRef, serializeTaskInput_actor_ref);
     writer.writeNumberValue("applied_revision", taskInput.appliedRevision);
     writer.writeStringValue("body", taskInput.body);
     writer.writeStringValue("digest", taskInput.digest);
@@ -7130,6 +7028,20 @@ export function serializeTaskInput(writer: SerializationWriter, taskInput: Parti
     writer.writeGuidValue("task_id", taskInput.taskId);
     writer.writeGuidValue("thread_id", taskInput.threadId);
     writer.writeAdditionalData(taskInput.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param TaskInput_actor_ref The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeTaskInput_actor_ref(writer: SerializationWriter, taskInput_actor_ref: Partial<TaskInput_actor_ref> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!taskInput_actor_ref || isSerializingDerivedType) { return; }
+    writer.writeStringValue("name", taskInput_actor_ref.name);
+    writer.writeStringValue("principal_id", taskInput_actor_ref.principalId);
+    writer.writeStringValue("subject_id", taskInput_actor_ref.subjectId);
+    writer.writeAdditionalData(taskInput_actor_ref.additionalData);
 }
 /**
  * Serializes information the current object
@@ -7533,6 +7445,7 @@ export function serializeUserList(writer: SerializationWriter, userList: Partial
 export function serializeVersionRequest(writer: SerializationWriter, versionRequest: Partial<VersionRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!versionRequest || isSerializingDerivedType) { return; }
     writer.writeNumberValue("expected_version", versionRequest.expectedVersion);
+    writer.writeBooleanValue("force", versionRequest.force);
     writer.writeStringValue("reason", versionRequest.reason);
 }
 export interface SourceThread extends AdditionalDataHolder, Parsable {
@@ -7779,6 +7692,10 @@ export interface TaskEvent_metadata extends AdditionalDataHolder, Parsable {
 }
 export interface TaskInput extends AdditionalDataHolder, Parsable {
     /**
+     * The actor_ref property
+     */
+    actorRef?: TaskInput_actor_ref | null;
+    /**
      * The applied_revision property
      */
     appliedRevision?: number | null;
@@ -7834,6 +7751,20 @@ export interface TaskInput extends AdditionalDataHolder, Parsable {
      * The thread_id property
      */
     threadId?: Guid | null;
+}
+export interface TaskInput_actor_ref extends AdditionalDataHolder, Parsable {
+    /**
+     * The name property
+     */
+    name?: string | null;
+    /**
+     * The principal_id property
+     */
+    principalId?: string | null;
+    /**
+     * The subject_id property
+     */
+    subjectId?: string | null;
 }
 export type TaskInput_disposition = (typeof TaskInput_dispositionObject)[keyof typeof TaskInput_dispositionObject];
 export interface TaskInputAction extends AdditionalDataHolder, Parsable {
@@ -8375,6 +8306,10 @@ export interface VersionRequest extends Parsable {
      */
     expectedVersion?: number | null;
     /**
+     * The force property
+     */
+    force?: boolean | null;
+    /**
      * The reason property
      */
     reason?: string | null;
@@ -8393,19 +8328,6 @@ export const AdmissionDecisionAction_actionObject = {
 export const AdmissionDecisionAction_followup_modeObject = {
     Manual: "manual",
     Within_scope: "within_scope",
-} as const;
-export const AdmissionRule_followup_modeObject = {
-    Manual: "manual",
-    Within_scope: "within_scope",
-} as const;
-export const AdmissionRule_sender_typesObject = {
-    Human: "human",
-    Bot: "bot",
-} as const;
-export const AdmissionSettings_modeObject = {
-    Off: "off",
-    Observe: "observe",
-    Auto: "auto",
 } as const;
 export const AuthConfig_modeObject = {
     Local: "local",

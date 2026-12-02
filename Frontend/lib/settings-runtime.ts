@@ -191,3 +191,73 @@ export function executionRuntimeIssue(runtime?: RunnerCapabilities | null): { me
     return { message: "运行机器不可用，请检查 Runner 服务日志后刷新。" };
   return undefined;
 }
+
+export type RuntimeMachineView = {
+  key: string;
+  name?: string;
+  status: string;
+  connected: boolean;
+  ready: boolean;
+  capabilities: [string, string][];
+  resourceSummary?: string;
+  sandboxItems: [string, string][];
+  issue?: { message: string; modelLink?: boolean };
+};
+
+export function describeRuntimeMachine(runtime?: RunnerCapabilities | null, index = 0): RuntimeMachineView {
+  const connected = runtime?.reachable === true;
+  const ready = connected && runtime?.ready === true;
+  const hostKnown = runtimeHostKnown(runtime);
+  const status = !connected ? "未连接" : ready ? "已就绪" : runtime?.ready === false ? "未就绪" : "检查中";
+  const capability = (value: boolean | null | undefined, yes: string, no: string) =>
+    value === true ? yes : value === false ? no : "待确认";
+
+  if (!connected) {
+    return {
+      key: runtime?.id ?? runtime?.name ?? `machine-${index}`,
+      name: runtime?.name ?? undefined,
+      status,
+      connected: false,
+      ready: false,
+      capabilities: [],
+      sandboxItems: [],
+    };
+  }
+
+  const resourceMode =
+    runtime?.resourceLimits === "disabled"
+      ? "未启用 CPU / 内存 / 进程限制"
+      : runtime?.resourceLimits === "required"
+        ? "启用资源限制"
+        : "待确认";
+
+  return {
+    key: runtime?.id ?? runtime?.name ?? `machine-${index}`,
+    name: runtime?.name ?? undefined,
+    status,
+    connected: true,
+    ready,
+    capabilities: [
+      ["Rootless 容器环境", capability(hostKnown ? runtime?.rootless : undefined, "已就绪", "未通过")],
+      ["运行盘与目录", capability(hostKnown ? runtime?.filesystemReady : undefined, "已就绪", "需检查")],
+      ["CPU / 内存 / 进程限制", capability(hostKnown ? runtime?.supportsResourceLimits : undefined, "支持", "不支持")],
+      ["执行配置", capability(runtime?.settingsConfigured, "已同步", "未同步")],
+      ["模型接口", capability(runtime?.modelConfigured, "已启用", "未就绪")],
+      ["正在运行", `${runtime?.activeRuns ?? "—"} 个任务`],
+    ],
+    resourceSummary: `资源模式：${resourceMode}；并发上限 ${runtime?.maxConcurrent ?? "—"} 个任务。${cgroupRuntimeLabel(runtime)}。`,
+    sandboxItems: [
+      ["网络", runtime?.networkMode === "bridge" ? "可联网" : runtime?.networkMode === "none" ? "离线" : "待确认"],
+      ["根文件系统", capability(runtime?.readOnlyRootfs, "只读", "可写")],
+      ["测试目录", capability(runtime?.testWorkspaceWritable, "临时副本可写", "只读")],
+    ],
+    issue: executionRuntimeIssue(runtime),
+  };
+}
+
+export function describeRuntimeMachines(runtime?: RunnerCapabilities | null): RuntimeMachineView[] {
+  if (runtime?.machines?.length) {
+    return runtime.machines.map((item, idx) => describeRuntimeMachine(item, idx));
+  }
+  return [describeRuntimeMachine(runtime, 0)];
+}

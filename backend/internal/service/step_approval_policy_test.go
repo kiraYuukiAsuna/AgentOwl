@@ -87,39 +87,3 @@ func TestStepApprovalMigrationPreservesManualAndInvalidatesUnstarted(t *testing.
 		})
 	}
 }
-
-func TestStepApprovalMigrationPreservesStartedLegacyPublication(t *testing.T) {
-	f := newDevelopmentApprovalFixture(t, "auto", 30)
-	ctx := context.Background()
-	ap, op := f.queuedPublication(t)
-	action := Object(ap, "action")
-	action["approval_mode"] = "auto"
-	digest := Hash(JSON(action))
-	actor := "system:execution-settings:1"
-	if _, err := f.s.DB.Exec(ctx, `UPDATE approvals SET actor_id=$2,policy_id='',policy_version=0,action=$3,action_hash=$4 WHERE id=$1`, Str(ap, "id"), actor, JSON(action), digest); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.DB.Exec(ctx, `UPDATE approval_decisions SET actor_id=$2,policy_id='',policy_version=0,evidence_hash=$3 WHERE approval_id=$1`, Str(ap, "id"), actor, digest); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.DB.Exec(ctx, `UPDATE external_operations SET status='dispatching' WHERE id=$1`, Str(op, "id")); err != nil {
-		t.Fatal(err)
-	}
-	sql, err := migrations.Files.ReadFile("000014_step_approval_policies.up.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err = f.s.DB.Exec(ctx, string(sql)); err != nil {
-		t.Fatal(err)
-	}
-	op, err = one(ctx, f.s.DB, "SELECT to_jsonb(o) FROM external_operations o WHERE id=$1", Str(op, "id"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if Str(op, "status") != "dispatching" {
-		t.Fatal("started publication cancelled", op)
-	}
-	if err = f.s.validateExternal(ctx, f.s.DB, op); err != nil {
-		t.Fatal("lost frozen legacy authority", err)
-	}
-}

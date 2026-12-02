@@ -394,7 +394,7 @@ func (g *GitHubClient) GetCombinedStatus(ctx context.Context, ref string) (GitHu
 		return out, ErrInvalidInput
 	}
 	err := g.api(ctx, http.MethodGet, "/commits/"+url.PathEscape(ref)+"/status", nil, nil, &out)
-	if err == nil && (out.SHA == "" || (out.State != "success" && out.State != "pending" && out.State != "failure")) {
+	if err == nil && (out.SHA == "" || (out.State != "success" && out.State != "pending" && out.State != "failure" && out.State != "error")) {
 		err = &APIError{Provider: "github", Operation: "get_status", Code: "invalid_status"}
 	}
 	return out, err

@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,57 +129,21 @@ func (c *Controller) agent(ctx context.Context, a *activeRun) error {
 var reviewSchema = json.RawMessage(`{"type":"object","properties":{"verdict":{"type":"string","enum":["pass","blocked"]},"summary":{"type":"string","minLength":1,"maxLength":16384},"findings":{"type":"array","items":{"type":"string","minLength":1,"maxLength":4096},"maxItems":100}},"required":["verdict","summary","findings"],"additionalProperties":false}`)
 
 type reviewReport struct {
-	Verdict  string
-	Summary  string
-	Findings []string
+	Verdict  string   `json:"verdict"`
+	Summary  string   `json:"summary"`
+	Findings []string `json:"findings"`
 }
 
 func parseReview(content string) (reviewReport, error) {
 	var report reviewReport
-	decoder := json.NewDecoder(strings.NewReader(content))
-	opening, err := decoder.Token()
-	if err != nil || opening != json.Delim('{') {
-		return report, errors.New("expected a JSON object")
+	if err := integration.ValidateJSONSchema(reviewSchema, []byte(content), &report); err != nil {
+		return report, err
 	}
-	seen := map[string]bool{}
-	for decoder.More() {
-		key, err := decoder.Token()
-		if err != nil {
-			return report, err
-		}
-		name, ok := key.(string)
-		if !ok || seen[name] {
-			return report, errors.New("duplicate review field")
-		}
-		seen[name] = true
-		switch name {
-		case "verdict":
-			err = decoder.Decode(&report.Verdict)
-		case "summary":
-			err = decoder.Decode(&report.Summary)
-		case "findings":
-			err = decoder.Decode(&report.Findings)
-		default:
-			return report, errors.New("unknown review field")
-		}
-		if err != nil {
-			return report, err
-		}
-	}
-	closing, err := decoder.Token()
-	if err != nil || closing != json.Delim('}') {
-		return report, errors.New("incomplete review object")
-	}
-	if _, err = decoder.Token(); err != io.EOF {
-		return report, errors.New("trailing review data")
-	}
-	if len(seen) != 3 || !seen["findings"] || report.Findings == nil || strings.TrimSpace(report.Summary) == "" || len(report.Summary) > 16384 || (report.Verdict != "pass" && report.Verdict != "blocked") || len(report.Findings) > 100 {
+	if strings.TrimSpace(report.Summary) == "" || len(report.Summary) > 16384 {
 		return report, errors.New("missing or invalid review fields")
 	}
-	for _, finding := range report.Findings {
-		if strings.TrimSpace(finding) == "" || len(finding) > 4096 {
-			return report, errors.New("invalid review finding")
-		}
+	if slices.ContainsFunc(report.Findings, func(f string) bool { return strings.TrimSpace(f) == "" || len(f) > 4096 }) {
+		return report, errors.New("invalid review finding")
 	}
 	return report, nil
 }
@@ -283,14 +247,14 @@ func (c *Controller) tool(ctx context.Context, a *activeRun, call integration.To
 				return "", err
 			}
 		}
-		files, err := readSnapshot(c.workspace(a.spec), a.spec.Limits.WorkspaceBytes, a.spec.Limits.MaxFiles)
+		allPaths, err := listWorkspacePaths(c.workspace(a.spec), a.spec.Limits.WorkspaceBytes, a.spec.Limits.MaxFiles)
 		if err != nil {
 			return "", err
 		}
 		var names []string
-		for _, f := range files {
-			if input.Prefix == "" || input.Prefix == "." || f.Path == input.Prefix || strings.HasPrefix(f.Path, strings.TrimSuffix(input.Prefix, "/")+"/") {
-				names = append(names, f.Path)
+		for _, p := range allPaths {
+			if input.Prefix == "" || input.Prefix == "." || p == input.Prefix || strings.HasPrefix(p, strings.TrimSuffix(input.Prefix, "/")+"/") {
+				names = append(names, p)
 			}
 		}
 		sort.Strings(names)

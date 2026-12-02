@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"time"
 
@@ -398,11 +397,18 @@ func (s *Service) SubmitReply(ctx context.Context, tx pgx.Tx, a Actor, id string
 	if e != nil {
 		return nil, e
 	}
+	codeEv, e := s.validateCodeEvidence(ctx, tx, c, r["code_evidence"])
+	if e != nil {
+		return nil, e
+	}
 	channel, connector, e := s.caseReplyChannel(ctx, tx, c)
 	if e != nil {
 		return nil, e
 	}
 	action := Data{"channel_version": Num(channel, "version"), "connector_id": Str(connector, "id"), "connector_version": Num(connector, "version"), "reply_id": id, "reply_version": Num(r, "version"), "case_id": Str(c, "id"), "case_version": Num(c, "version"), "channel_id": Str(channel, "id"), "body": Str(r, "body"), "evidence": ev, "manual": true}
+	if len(codeEv) > 0 {
+		action["code_evidence"] = codeEv
+	}
 	if !Bool(channel, "private") && contains([]string{"feishu", "lark"}, Str(connector, "provider")) {
 		if source := Str(Object(c, "environment"), "last_message_id"); source != "" {
 			m, err := one(ctx, tx, "SELECT to_jsonb(m) FROM source_messages m WHERE connector_id=$1 AND channel_id=$2 AND case_id=$3 AND external_id=$4 AND NOT deleted", Str(connector, "id"), Str(channel, "id"), Str(c, "id"), source)
@@ -553,6 +559,3 @@ func (s *Service) KnowledgeVersions(ctx context.Context, a Actor, id string) (Da
 	}
 	return Data{"items": visible, "next_cursor": "", "total": len(visible)}, nil
 }
-
-func pretty(v any) string                  { return string(JSON(v)) }
-func keyVersion(id string, v int64) string { return fmt.Sprintf("%s:%d", id, v) }

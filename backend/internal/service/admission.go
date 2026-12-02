@@ -10,18 +10,6 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func (s *Service) GetAdmissionSettings(ctx context.Context, a Actor) (Data, error) {
-	if !a.Has("admin") {
-		return nil, Forbidden
-	}
-	return nil, Fail(410, "policy_moved", "请在审批策略中配置创建开发任务")
-}
-func (s *Service) SaveAdmissionSettings(ctx context.Context, tx pgx.Tx, a Actor, b Data) (Data, error) {
-	if !a.Has("admin") {
-		return nil, Forbidden
-	}
-	return nil, Fail(410, "policy_moved", "请在审批策略中配置创建开发任务")
-}
 func (s *Service) validateAdmissionRule(ctx context.Context, q DB, d Data) error {
 	if err := require(d, "repository_id", "sponsor_principal_id", "channel_id", "condition"); err != nil {
 		return err

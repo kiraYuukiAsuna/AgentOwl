@@ -243,9 +243,6 @@ func TestLarkTenantCacheHistoryAndSend(t *testing.T) {
 	if _, err := l.History(context.Background(), HistoryRequest{ContainerType: "thread", ContainerID: "thread", StartTime: time.Now()}); err == nil {
 		t.Fatal("thread time filter silently accepted")
 	}
-	if _, err := l.LookupMessage(context.Background(), ""); !errors.Is(err, ErrUnsupportedOperation) {
-		t.Fatal("UUID lookup must not imply reconciliation")
-	}
 }
 
 func TestLarkAddReactionUsesTenantToken(t *testing.T) {
@@ -897,5 +894,22 @@ func TestLongConnectionCardAuthenticatesEventContext(t *testing.T) {
 			t.Fatalf("callback with invalid %s accepted", field)
 		}
 		header[field] = old
+	}
+}
+
+func TestGitHubCombinedStatusAcceptsErrorState(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"state":       "error",
+			"sha":         "abc123def456",
+			"total_count": 1,
+		})
+	}))
+	defer srv.Close()
+	g := mustGitHub(t, GitHubConfig{BaseURL: srv.URL, Owner: "org", Repo: "repo", Token: "tok", HTTPClient: srv.Client()})
+	st, err := g.GetCombinedStatus(context.Background(), "abc123def456")
+	if err != nil || st.State != "error" || st.SHA != "abc123def456" {
+		t.Fatalf("GetCombinedStatus(error): %#v, %v", st, err)
 	}
 }

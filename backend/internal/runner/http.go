@@ -120,30 +120,6 @@ func (c *Client) Acknowledge(ctx context.Context, id string) error {
 	return nil
 }
 
-func (c *Client) ContextManifest(ctx context.Context, runID string) (ContextManifest, error) {
-	res, err := c.request(ctx, "GET", "/internal/runner/context/"+url.PathEscape(runID)+"/manifest", nil)
-	if err != nil {
-		return ContextManifest{}, err
-	}
-	defer res.Body.Close()
-	var manifest ContextManifest
-	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&manifest)
-	return manifest, err
-}
-
-func (c *Client) ContextRef(ctx context.Context, runID, refID string) (string, error) {
-	res, err := c.request(ctx, "GET", "/internal/runner/context/"+url.PathEscape(runID)+"/refs/"+url.PathEscape(refID), nil)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	var body struct {
-		Body string `json:"body"`
-	}
-	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body)
-	return body.Body, err
-}
-
 type HTTPAuthorizer struct {
 	client    *Client
 	machineID string
@@ -191,20 +167,6 @@ func (a *HTTPAuthorizer) ContextManifest(ctx context.Context, runID string) (Con
 	var manifest ContextManifest
 	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&manifest)
 	return manifest, err
-}
-
-func (a *HTTPAuthorizer) ContextRef(ctx context.Context, runID, refID string) (string, error) {
-	path := "/internal/runner/context/" + url.PathEscape(runID) + "/refs/" + url.PathEscape(refID)
-	res, err := a.client.request(ctx, "GET", a.callbackPath(path), nil)
-	if err != nil {
-		return "", err
-	}
-	defer res.Body.Close()
-	var body struct {
-		Body string `json:"body"`
-	}
-	err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body)
-	return body.Body, err
 }
 
 func (a *HTTPAuthorizer) ContextRefPage(ctx context.Context, runID, refID, cursor string) (ContextPage, error) {

@@ -11,7 +11,7 @@ import (
 )
 
 var tables = map[string]string{"cases": "cases", "knowledge": "knowledge", "principals": "principals", "approvals": "approvals", "development-tasks": "dev_tasks", "audit-events": "audit_events", "external-operations": "external_operations", "replies": "replies", "artifacts": "artifacts", "jobs": "jobs"}
-var configKinds = map[string]bool{"admission-rules": true, "connectors": true, "channels": true, "repositories": true, "policies": true, "owner-routes": true, "identity-bindings": true, "knowledge-sources": true, "runtime-machines": true}
+var configKinds = map[string]bool{"connectors": true, "channels": true, "repositories": true, "policies": true, "owner-routes": true, "identity-bindings": true, "knowledge-sources": true, "runtime-machines": true}
 
 func param(args *[]any, v any) string {
 	*args = append(*args, v)
@@ -87,12 +87,6 @@ func selector(resource string) string {
 	return "to_jsonb(t)"
 }
 func (s *Service) Get(ctx context.Context, q DB, a Actor, resource, id string) (Data, error) {
-	if resource == "admission-rules" {
-		if !a.Has("admin") {
-			return nil, Forbidden
-		}
-		return nil, Fail(410, "policy_moved", "请在审批策略中配置创建开发任务")
-	}
 	if !validID(id) {
 		return nil, NotFound
 	}
@@ -117,12 +111,6 @@ func (s *Service) Get(ctx context.Context, q DB, a Actor, resource, id string) (
 	return m, nil
 }
 func (s *Service) List(ctx context.Context, a Actor, resource string, f url.Values) (Data, error) {
-	if resource == "admission-rules" {
-		if !a.Has("admin") {
-			return nil, Forbidden
-		}
-		return nil, Fail(410, "policy_moved", "请在审批策略中配置创建开发任务")
-	}
 	table := tables[resource]
 	args := []any{}
 	where := "true"

@@ -117,7 +117,7 @@ func (s *Service) runLarkSocket(ctx context.Context, id string) {
 	}
 	defer conn.Close(context.Background())
 	var acquired bool
-	if err = conn.QueryRow(lockCtx, `SELECT pg_try_advisory_lock(hashtextextended($1,728690108))`, id).Scan(&acquired); err != nil || !acquired {
+	if err = conn.QueryRow(lockCtx, `SELECT pg_try_advisory_lock(hashtextextended($1,$2))`, id, larkSocketLockSeed).Scan(&acquired); err != nil || !acquired {
 		return
 	}
 	c, secrets, err := s.config(ctx, s.DB, id, "connectors")

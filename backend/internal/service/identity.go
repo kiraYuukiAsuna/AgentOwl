@@ -21,7 +21,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 	}
 	defer tx.Rollback(ctx)
 	// Serialize first-start initialization across API replicas.
-	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(192837465)"); err != nil {
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", bootstrapLock); err != nil {
 		return err
 	}
 	var n int
@@ -60,7 +60,6 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 func actorFrom(m Data) Actor {
 	return Actor{ID: Str(m, "id"), Name: Str(m, "name"), Email: Str(m, "email"), Role: Str(m, "role"), Roles: Strings(m, "roles"), ChannelIDs: Strings(m, "channel_ids"), RepositoryIDs: Strings(m, "repository_ids")}
 }
-func publicUser(m Data) Data { delete(m, "password_hash"); return m }
 func (s *Service) Authenticate(ctx context.Context, cookie string) (Actor, error) {
 	return authenticate(ctx, s.DB, cookie)
 }

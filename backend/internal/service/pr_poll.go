@@ -19,7 +19,7 @@ func prPollInterval(repo Data) int64 {
 func (s *Service) schedulePRPolls(ctx context.Context) error {
 	return s.transaction(ctx, func(tx pgx.Tx) error {
 		var acquired bool
-		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock(728690109)").Scan(&acquired); err != nil || !acquired {
+		if err := tx.QueryRow(ctx, "SELECT pg_try_advisory_xact_lock($1)", prPollLock).Scan(&acquired); err != nil || !acquired {
 			return err
 		}
 		rows, err := many(ctx, tx, `SELECT to_jsonb(t) || jsonb_build_object('poll_interval',COALESCE((c.data->>'pr_poll_interval_minutes')::int,5),'last_poll',(SELECT max(j.updated_at) FROM jobs j WHERE j.kind='track_pr' AND j.payload->>'task_id'=t.id::text)) FROM dev_tasks t JOIN configs c ON c.id=t.repository_id WHERE t.status='pr_open' AND c.kind='repositories' AND COALESCE((c.data->>'pr_poll_interval_minutes')::int,5)>0 ORDER BY t.updated_at LIMIT 1000 FOR UPDATE OF t`)

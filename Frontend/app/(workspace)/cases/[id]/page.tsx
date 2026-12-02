@@ -279,7 +279,7 @@ export default function CaseDetailPage() {
                     <Time value={r.createdAt} />
                   </div>
                   <p className="prose-body">{r.body || "暂无内容"}</p>
-                  {r.evidenceIds?.length || r.imageEvidence?.length ? (
+                  {r.evidenceIds?.length || r.codeEvidence?.length || r.imageEvidence?.length ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {r.evidenceIds?.map((e) => (
                         <Link
@@ -290,6 +290,20 @@ export default function CaseDetailPage() {
                           引用知识 {shortId(e)}
                         </Link>
                       ))}
+                      {r.codeEvidence?.map((code, index) => {
+                        const data = objectData(code);
+                        const pathText = String(data.path ?? data.id ?? index + 1);
+                        const url = typeof data.url === "string" ? data.url : "";
+                        return (
+                          <span className="rounded-md bg-muted px-2 py-1 font-mono text-[10px] text-primary" key={String(data.id ?? index)}>
+                            {url ? (
+                              <SafeExternalLink href={url}>引用代码 {pathText}</SafeExternalLink>
+                            ) : (
+                              `引用代码 ${pathText}`
+                            )}
+                          </span>
+                        );
+                      })}
                       {r.imageEvidence?.map((image, index) => {
                         const data = objectData(image);
                         return (

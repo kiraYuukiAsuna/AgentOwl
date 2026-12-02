@@ -1,9 +1,58 @@
 package service
 
 import (
-	"agentowl/backend/internal/runner"
 	"context"
+	"encoding/json"
+	"sync"
+
+	"agentowl/backend/internal/runner"
+	tiktoken "github.com/pkoukk/tiktoken-go"
+	tiktoken_loader "github.com/pkoukk/tiktoken-go-loader"
 )
+
+var contextEncodingOnce sync.Once
+var contextEncoding *tiktoken.Tiktoken
+var contextEncodingErr error
+
+func contextTokenizer() (*tiktoken.Tiktoken, error) {
+	contextEncodingOnce.Do(func() {
+		tiktoken.SetBpeLoader(tiktoken_loader.NewOfflineLoader())
+		contextEncoding, contextEncodingErr = tiktoken.GetEncoding("o200k_base")
+	})
+	return contextEncoding, contextEncodingErr
+}
+
+func EstimateTextTokens(text string) (int, error) {
+	if text == "" {
+		return 0, nil
+	}
+	enc, err := contextTokenizer()
+	if err != nil {
+		return 0, err
+	}
+	return len(enc.Encode(text, nil, nil)), nil
+}
+
+func EstimateJSONTokens(value any) (int, error) {
+	body, err := json.Marshal(value)
+	if err != nil {
+		return 0, err
+	}
+	return EstimateTextTokens(string(body))
+}
+
+func (s *Service) RunnerContextManifest(ctx context.Context, runID string) (Data, error) {
+	manifest, err := RuntimeContextProvider{Service: s}.ContextManifest(ctx, runID)
+	if err != nil {
+		return nil, err
+	}
+	return decodeData(manifest), nil
+}
+
+func (s *Service) RunnerContextPage(ctx context.Context, runID, refID, cursor string) (Data, error) {
+	page, err := (RuntimeContextProvider{Service: s}).ContextRefPage(ctx, runID, refID, cursor)
+	return decodeData(page), err
+}
 
 type RuntimeContextProvider struct{ Service *Service }
 
@@ -49,21 +98,39 @@ func (p RuntimeContextProvider) ContextManifest(ctx context.Context, runID strin
 	for i := range manifest.Refs {
 		manifest.Refs[i].Inline = ""
 	}
-	manifest.TokenBudget, err = runner.EstimateJSONTokens(manifest)
+	manifest.TokenBudget, err = EstimateJSONTokens(manifest)
 	return manifest, err
 }
 
-func (p RuntimeContextProvider) ContextRef(ctx context.Context, runID, refID string) (string, error) {
+func (p RuntimeContextProvider) contextRef(ctx context.Context, runID, refID string) (string, error) {
 	input, err := p.input(ctx, runID)
 	if err != nil {
 		return "", err
 	}
+	if docs := Object(input, "context_documents"); len(docs) > 0 {
+		if body := Str(docs, refID); body != "" {
+			return body, nil
+		}
+	}
+	var manifest runner.ContextManifest
+	if raw := Object(input, "context_manifest"); len(raw) > 0 && json.Unmarshal(JSON(raw), &manifest) == nil && len(manifest.Refs) > 0 {
+		for _, ref := range manifest.Refs {
+			if ref.ID != refID {
+				continue
+			}
+			if ref.Inline != "" {
+				return ref.Inline, nil
+			}
+			if ref.ArtifactID != "" {
+				body, e := p.Service.readArtifact(ctx, ref.ArtifactID)
+				return string(body), e
+			}
+		}
+		return "", NotFound
+	}
 	for _, ref := range p.Service.buildContextManifest(ctx, input).Refs {
 		if ref.ID != refID {
 			continue
-		}
-		if body := Str(Object(input, "context_documents"), refID); body != "" {
-			return body, nil
 		}
 		if ref.Inline != "" {
 			return ref.Inline, nil
@@ -77,7 +144,7 @@ func (p RuntimeContextProvider) ContextRef(ctx context.Context, runID, refID str
 }
 
 func (p RuntimeContextProvider) ContextRefPage(ctx context.Context, runID, refID, cursor string) (runner.ContextPage, error) {
-	body, err := p.ContextRef(ctx, runID, refID)
+	body, err := p.contextRef(ctx, runID, refID)
 	if err != nil {
 		return runner.ContextPage{}, err
 	}

@@ -72,7 +72,7 @@ make up
 
 Compose 会依次启动 PostgreSQL、Redis、一次性迁移任务、API、Worker 和 Web（API 与 Worker 会等待迁移完成后启动）。反向代理和 HTTPS 由宿主机 Nginx 承担，可参考 [nginx.example.conf](deploy/nginx.example.conf)。容器的 Web/API 端口默认仅绑定在回环地址，内部运行许可端口不对外暴露。
 
-完整的首次上线步骤、机器人与仓库接入、运行机器部署及冷备份迁移指南，请查阅 [运维手册](docs/operations.md)。当前测试开发机的环境信息与启停命令见 [开发机部署说明](docs/development-deployment.md)。构建镜像时如需国内加速，可在 `deploy/.env` 中配置 `GOPROXY`。
+完整的首次上线步骤、机器人与仓库接入、运行机器部署及冷备份迁移指南，请查阅 [运维手册](docs/operations.md)。构建镜像时如需国内加速，可在 `deploy/.env` 中配置 `GOPROXY`。
 
 ## 模型、审批与任务执行
 
@@ -99,28 +99,18 @@ make check
 
 未设置测试数据库时，数据库相关集成测试会自动 Skip；本地缺少 Docker Compose 时会跳过部署文件检查。`make ci` 则强制要求测试库、Compose 和 Kiota 全部就位，执行完整的 Go race 测试、构建、前端校验与生成代码漂移检查。
 
-修改 `backend/api/openapi.yaml` 后，需用固定版本的 Kiota（需要 .NET 8+）重新生成前端客户端并核对无漂移：
+修改 `backend/api/openapi.yaml` 后，需用固定版本的 Kiota（`1.36.1`）重新生成前端客户端并核对无漂移：
 
 ```sh
-dotnet tool install Microsoft.OpenApi.Kiota --version 1.36.1 --tool-path .cache/tools
 make gen-client
 script/gen-client.sh --check
-```
-
-本地启动 API 与 Worker 后，可运行 [冒烟测试脚本](script/smoke-test.py) 快速验证基本链路（脚本仅允许连接回环地址，并会创建带测试标记的数据）：
-
-```sh
-AGENTOWL_SMOKE_EMAIL=admin@localhost \
-AGENTOWL_SMOKE_PASSWORD_FILE="$PWD/deploy/data/secrets/bootstrap_password" \
-python3 script/smoke-test.py
 ```
 
 ## 相关文档
 
 - [需求文档](docs/requirements.md) — 产品定位、角色权限与功能需求基线
 - [技术方案](docs/technical-design.md) — 系统架构、数据模型、审批与沙箱设计
-- [持续任务与自动接单设计](docs/task-runtime-design.md) · [实现与发布记录](docs/task-runtime-implementation.md)
+- [持续任务与自动接单设计](docs/task-runtime-design.md)
 - [运维手册](docs/operations.md) — 生产部署、平台接入、运行机器初始化与备份迁移
-- [开发机部署说明](docs/development-deployment.md) — 当前测试环境信息与常用运维命令
 - [验证记录](docs/verification.md) — 测试覆盖范围与上线前待实测项
 - [外部协议适配说明](backend/internal/integration/README.md) — 飞书/Lark、GitHub 与模型适配层约定

@@ -6,10 +6,11 @@
 !deploy/
 deploy/*
 !deploy/backend.Dockerfile
-!deploy/runner.Dockerfile
 **/.env
 **/.env.*
 **/.cache
 **/node_modules
 **/bin
 **/*.test
+**/.DS_Store
+**/*.log

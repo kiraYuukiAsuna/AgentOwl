@@ -64,15 +64,6 @@ func (s *Server) taskRuntimeRoutes(m *http.ServeMux) {
 			return v, 200, e
 		})
 	})
-	m.HandleFunc("GET /api/v1/settings/admission", func(w http.ResponseWriter, r *http.Request) {
-		s.respond(w, r, func() (service.Data, error) { return s.S.GetAdmissionSettings(r.Context(), actor(r)) })
-	})
-	m.HandleFunc("PUT /api/v1/settings/admission", func(w http.ResponseWriter, r *http.Request) {
-		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
-			v, e := s.S.SaveAdmissionSettings(r.Context(), tx, a, b)
-			return v, 200, e
-		})
-	})
 	m.HandleFunc("GET /api/v1/admission-decisions", func(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, r, func() (service.Data, error) { return s.S.AdmissionDecisions(r.Context(), actor(r), r.URL.Query()) })
 	})
