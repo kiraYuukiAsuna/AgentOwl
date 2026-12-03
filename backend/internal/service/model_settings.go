@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/url"
 	"strings"
+	"time"
 
 	"agentowl/backend/internal/integration"
 	"github.com/jackc/pgx/v5"
@@ -230,7 +231,8 @@ func (s *Service) currentModel(ctx context.Context, q DB) (*integration.ModelCli
 	}
 	return integration.NewModelClient(integration.ModelConfig{BaseURL: Str(settings, "base_url"), APIKey: Str(settings, "api_key"),
 		Model: Str(settings, "model_name"), AllowHTTP: Bool(settings, "allow_http"),
-		JSONMode: Str(settings, "json_mode"), MaxTokensField: Str(settings, "max_tokens_field")})
+		JSONMode: Str(settings, "json_mode"), MaxTokensField: Str(settings, "max_tokens_field"),
+		Timeout: 2 * time.Minute})
 }
 
 func (s *Service) modelDailyTokenLimit(ctx context.Context, q DB) (int64, error) {

@@ -27,7 +27,7 @@ const (
 	maxSupportCodeFileBytes = 256 << 10
 	maxSupportCodeReadLines = 200
 	maxSupportCodeReadBytes = 16 << 10
-	supportCodeBudgetExtra  = 32768
+	supportCodeBudgetExtra  = 196608
 )
 
 type supportCodeRepo struct {
@@ -48,34 +48,64 @@ func appendSecretValues(dst []string, m Data) []string {
 	return dst
 }
 
+func (s *Service) defaultSingleEnabledRepositoryID(ctx context.Context, q DB) string {
+	rows, err := many(ctx, q, "SELECT jsonb_build_object('id',id::text) FROM configs WHERE kind='repositories' AND COALESCE(data->>'enabled','false')='true' ORDER BY created_at LIMIT 2")
+	if err != nil || len(rows) != 1 {
+		return ""
+	}
+	return Str(rows[0], "id")
+}
+
 func (s *Service) caseCodeRepositoryBinding(ctx context.Context, q DB, c Data) (Data, *integration.GitHubClient, []string, error) {
+	var co, coSecrets Data
+	repoID := ""
 	channelID := Str(c, "channel_id")
 	if channelID == "" {
-		return nil, nil, nil, nil
-	}
-	ch, _, err := s.config(ctx, q, channelID, "channels")
-	if errors.Is(err, NotFound) {
-		return nil, nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	if !Bool(ch, "enabled") {
-		return nil, nil, nil, nil
-	}
-	co, coSecrets, err := s.config(ctx, q, Str(ch, "connector_id"), "connectors")
-	if errors.Is(err, NotFound) {
-		return nil, nil, nil, nil
-	}
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	repoID := strings.TrimSpace(Str(ch, "repository_id"))
-	if repoID == "" && Str(co, "provider") == "github" && !connectorDisabled(co) {
-		repoID = strings.TrimSpace(Str(co, "repository_id"))
-	}
-	if repoID == "" {
-		return nil, nil, nil, nil
+		env := Object(c, "environment")
+		if !Bool(env, "p2p_chat") {
+			return nil, nil, nil, nil
+		}
+		if privCoID := strings.TrimSpace(Str(env, "private_connector_id")); privCoID != "" {
+			fetchedCo, fetchedSecrets, err := s.config(ctx, q, privCoID, "connectors")
+			if err != nil && !errors.Is(err, NotFound) {
+				return nil, nil, nil, err
+			}
+			if err == nil && !connectorDisabled(fetchedCo) {
+				co, coSecrets = fetchedCo, fetchedSecrets
+				repoID = strings.TrimSpace(Str(co, "repository_id"))
+			}
+		}
+		if repoID == "" {
+			repoID = s.defaultSingleEnabledRepositoryID(ctx, q)
+		}
+		if repoID == "" {
+			return nil, nil, nil, nil
+		}
+	} else {
+		ch, _, err := s.config(ctx, q, channelID, "channels")
+		if errors.Is(err, NotFound) {
+			return nil, nil, nil, nil
+		}
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if !Bool(ch, "enabled") {
+			return nil, nil, nil, nil
+		}
+		co, coSecrets, err = s.config(ctx, q, Str(ch, "connector_id"), "connectors")
+		if errors.Is(err, NotFound) {
+			return nil, nil, nil, nil
+		}
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		repoID = strings.TrimSpace(Str(ch, "repository_id"))
+		if repoID == "" && Str(co, "provider") == "github" && !connectorDisabled(co) {
+			repoID = strings.TrimSpace(Str(co, "repository_id"))
+		}
+		if repoID == "" {
+			return nil, nil, nil, nil
+		}
 	}
 	repo, repoSecrets, err := s.config(ctx, q, repoID, "repositories")
 	if errors.Is(err, NotFound) {

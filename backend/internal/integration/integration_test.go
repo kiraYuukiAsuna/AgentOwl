@@ -724,40 +724,42 @@ func TestModelClassificationRejectsMalformedOutput(t *testing.T) {
 }
 
 func TestJSONObjectCombinesSchemaWithSystemMessage(t *testing.T) {
-	for _, withSystem := range []bool{true, false} {
-		t.Run(strconv.FormatBool(withSystem), func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var body struct {
-					Messages       []wireMessage `json:"messages"`
-					ResponseFormat struct {
-						Type string `json:"type"`
-					} `json:"response_format"`
+	for _, mode := range []string{"json_object", "json_schema"} {
+		for _, withSystem := range []bool{true, false} {
+			t.Run(mode+"_"+strconv.FormatBool(withSystem), func(t *testing.T) {
+				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var body struct {
+						Messages       []wireMessage `json:"messages"`
+						ResponseFormat struct {
+							Type string `json:"type"`
+						} `json:"response_format"`
+					}
+					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+						t.Fatal(err)
+					}
+					if body.ResponseFormat.Type != mode || len(body.Messages) != 2 || body.Messages[0].Role != "system" || body.Messages[1].Role != "user" {
+						t.Fatalf("unexpected request: %+v", body)
+					}
+					if body.Messages[1].Content != "user input" {
+						t.Fatalf("user content changed: %#v", body.Messages[1].Content)
+					}
+					if current, ok := body.Messages[0].Content.(string); !ok || !strings.Contains(current, `"required":["answer"]`) || (withSystem && !strings.Contains(current, "original system rule")) {
+						t.Fatalf("system instructions missing: %#v", body.Messages[0].Content)
+					}
+					writeJSON(t, w, chatFixture("```json\n{\"answer\":\"ok\"}\n```", nil, "stop"))
+				}))
+				defer server.Close()
+				m := mustModel(t, ModelConfig{BaseURL: server.URL, Model: "test", JSONMode: mode, HTTPClient: server.Client()})
+				messages := []ChatMessage{{Role: "user", Content: "user input"}}
+				if withSystem {
+					messages = append([]ChatMessage{{Role: "system", Content: "original system rule"}}, messages...)
 				}
-				if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-					t.Fatal(err)
+				resp, err := m.Complete(context.Background(), ChatRequest{Messages: messages, ResponseSchema: &JSONSchema{Name: "test", Schema: json.RawMessage(`{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}`)}})
+				if err != nil || resp.Message.Content != `{"answer":"ok"}` {
+					t.Fatalf("err=%v content=%q", err, resp.Message.Content)
 				}
-				if body.ResponseFormat.Type != "json_object" || len(body.Messages) != 2 || body.Messages[0].Role != "system" || body.Messages[1].Role != "user" {
-					t.Fatalf("unexpected request: %+v", body)
-				}
-				if body.Messages[1].Content != "user input" {
-					t.Fatalf("user content changed: %#v", body.Messages[1].Content)
-				}
-				if current, ok := body.Messages[0].Content.(string); !ok || !strings.Contains(current, `"required":["answer"]`) || (withSystem && !strings.Contains(current, "original system rule")) {
-					t.Fatalf("system instructions missing: %#v", body.Messages[0].Content)
-				}
-				writeJSON(t, w, chatFixture(`{"answer":"ok"}`, nil, "stop"))
-			}))
-			defer server.Close()
-			m := mustModel(t, ModelConfig{BaseURL: server.URL, Model: "test", JSONMode: "json_object", HTTPClient: server.Client()})
-			messages := []ChatMessage{{Role: "user", Content: "user input"}}
-			if withSystem {
-				messages = append([]ChatMessage{{Role: "system", Content: "original system rule"}}, messages...)
-			}
-			_, err := m.Complete(context.Background(), ChatRequest{Messages: messages, ResponseSchema: &JSONSchema{Name: "test", Schema: json.RawMessage(`{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}`)}})
-			if err != nil {
-				t.Fatal(err)
-			}
-		})
+			})
+		}
 	}
 }
 

@@ -135,6 +135,9 @@ func (s *Service) ensureAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, co
 		"auto_joined":           true,
 		"poll_interval_minutes": 0,
 	}
+	if repoID := s.defaultSingleEnabledRepositoryID(ctx, tx); repoID != "" {
+		data["repository_id"] = repoID
+	}
 	if _, err := tx.Exec(ctx, "INSERT INTO configs(id,kind,name,data,secrets) VALUES($1,'channels',$2,$3,'')", id, name, JSON(data)); err != nil {
 		return nil, false, err
 	}
