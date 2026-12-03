@@ -31,6 +31,7 @@ type Event struct {
 	Deleted          bool         `json:"deleted"`
 	Attachments      []Attachment `json:"attachments,omitempty"`
 	MentionedUserIDs []string     `json:"mentioned_user_ids,omitempty"`
+	Labels           []string     `json:"labels,omitempty"`
 }
 
 type Attachment struct {

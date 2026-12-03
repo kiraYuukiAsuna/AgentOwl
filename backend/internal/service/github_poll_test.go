@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -217,5 +218,167 @@ func TestGitHubPollRejectsChangedRepository(t *testing.T) {
 	var fault *Error
 	if !errors.As(err, &fault) || fault.Code != "poll_repository_changed" {
 		t.Fatalf("repository change not detected: %v", err)
+	}
+}
+
+func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
+	s, a := testService(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	started := now.Add(-15 * time.Minute)
+	cursor := now.Add(-5 * time.Minute)
+	var sheetCommentsCalled atomic.Bool
+
+	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/owner/repo/issues":
+			_ = json.NewEncoder(w).Encode([]Data{
+				{"id": 100, "number": 10, "title": "sheets export bug", "body": "csv broken", "user": Data{"id": 1, "type": "User"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)},
+				{"id": 101, "number": 11, "title": "dpop token refresh fails", "body": "401 on refresh", "user": Data{"id": 2, "type": "User"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)},
+				{"id": 200, "number": 20, "title": "feat(sheets): formula", "body": "sheets only", "user": Data{"id": 3, "type": "User"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute), "pull_request": Data{"html_url": "https://github.com/owner/repo/pull/20"}},
+				{"id": 201, "number": 21, "title": "feat(auth): DPoP signer", "body": "bind UAT with keypair", "user": Data{"id": 4, "type": "User"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute), "pull_request": Data{"html_url": "https://github.com/owner/repo/pull/21"}},
+				{"id": 202, "number": 22, "title": "docs(auth): typo", "body": "readme typo", "user": Data{"id": 5, "type": "User"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute), "pull_request": Data{"html_url": "https://github.com/owner/repo/pull/22"}},
+			})
+		case "/repos/owner/repo/issues/10/comments":
+			sheetCommentsCalled.Store(true)
+			_ = json.NewEncoder(w).Encode([]Data{})
+		case "/repos/owner/repo/issues/11/comments":
+			_ = json.NewEncoder(w).Encode([]Data{})
+		case "/repos/owner/repo/pulls/20":
+			_ = json.NewEncoder(w).Encode(Data{"id": 200, "number": 20, "title": "feat(sheets): formula", "body": "sheets", "state": "open", "html_url": "https://github.com/owner/repo/pull/20", "user": Data{"id": 3, "login": "bob"}, "head": Data{"ref": "feat/sheets", "sha": "sha20"}, "base": Data{"ref": "main"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)})
+		case "/repos/owner/repo/pulls/20/files":
+			_ = json.NewEncoder(w).Encode([]Data{{"filename": "internal/sheets/formula.go", "status": "modified", "additions": 10, "deletions": 2}})
+		case "/repos/owner/repo/pulls/21":
+			_ = json.NewEncoder(w).Encode(Data{"id": 201, "number": 21, "title": "feat(auth): DPoP signer", "body": "bind UAT with keypair", "state": "open", "html_url": "https://github.com/owner/repo/pull/21", "user": Data{"id": 4, "login": "alice"}, "head": Data{"ref": "feat/dpop", "sha": "sha21"}, "base": Data{"ref": "main"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)})
+		case "/repos/owner/repo/pulls/21/files":
+			_ = json.NewEncoder(w).Encode([]Data{{"filename": "internal/auth/dpop.go", "status": "added", "additions": 45, "deletions": 0, "patch": "@@ -0,0 +1,5 @@\n+package auth\n+func SignDPoP() {}"}})
+		case "/repos/owner/repo/pulls/22":
+			_ = json.NewEncoder(w).Encode(Data{"id": 202, "number": 22, "title": "docs: formatting", "body": "whitespace", "state": "open", "html_url": "https://github.com/owner/repo/pull/22", "user": Data{"id": 5, "login": "carol"}, "head": Data{"ref": "chore/fmt", "sha": "sha22"}, "base": Data{"ref": "main"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)})
+		case "/repos/owner/repo/pulls/22/files":
+			_ = json.NewEncoder(w).Encode([]Data{{"filename": "internal/auth/README.md", "status": "modified", "additions": 1, "deletions": 1, "patch": "@@ -1 +1 @@\n-a\n+b"}})
+		default:
+			t.Errorf("unexpected GitHub path %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer ghServer.Close()
+
+	var sawConfiguredScope atomic.Bool
+	modelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := json.Marshal(Data{})
+		var req Data
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		raw, _ = json.Marshal(req)
+		text := string(raw)
+		if strings.Contains(text, "support_classification") {
+			if strings.Contains(text, "仅关注授权认证核心逻辑") {
+				sawConfiguredScope.Store(true)
+			}
+			supportModelResponse(w, Data{
+				"support_relevance": "in_scope",
+				"type":              "bug",
+				"module":            "auth",
+				"reason":            "DPoP 刷新令牌报错属于授权认证模块",
+				"missing_info":      []string{},
+				"needs_human":       false,
+			})
+			return
+		}
+		if strings.Contains(text, "SignDPoP") {
+			supportModelResponse(w, Data{
+				"in_scope":   true,
+				"module":     "auth",
+				"summary":    "新增本地密钥签发 DPoP Proof 能力以保护 UAT。",
+				"highlights": []string{"新增 internal/auth/dpop.go 签名实现"},
+			})
+			return
+		}
+		supportModelResponse(w, Data{
+			"in_scope":   false,
+			"module":     "docs",
+			"summary":    "纯格式调整，不涉及核心授权逻辑",
+			"highlights": []string{},
+		})
+	}))
+	defer modelServer.Close()
+	saveModelSettingTest(t, s, a, Data{"expected_version": 0, "enabled": true, "base_url": modelServer.URL, "allow_http": true, "model_name": "test"})
+
+	larkCo := supportConfig(t, s, "connectors", Data{"provider": "feishu", "app_id": "cli_test"}, Data{"app_secret": "secret"})
+	notifyCh := supportConfig(t, s, "channels", Data{"name": "Auth 飞书群", "connector_id": larkCo, "external_id": "oc_auth", "visibility": "internal", "enabled": true}, nil)
+	ghCo := supportConfig(t, s, "connectors", Data{"provider": "github", "owner": "owner", "repo": "repo", "base_url": ghServer.URL}, nil)
+	ghCh := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
+		return s.SaveConfig(ctx, tx, a, "channels", "", Data{
+			"name":                  "GitHub Auth Watch",
+			"connector_id":          ghCo,
+			"external_id":           "owner/repo",
+			"reply_mode":            "draft",
+			"enabled":               true,
+			"poll_interval_minutes": 5,
+			"poll_scope":            "all",
+			"watch_paths":           []string{"internal/auth"},
+			"watch_keywords":        []string{"dpop"},
+			"focus_scope":           "仅关注授权认证核心逻辑",
+			"pr_action":             "notify_summary",
+			"notify_issues":         true,
+			"notify_channel_id":     notifyCh,
+		})
+	})
+	if _, err := s.DB.Exec(ctx, `UPDATE configs SET data=data||$2::jsonb WHERE id=$1`, Str(ghCh, "id"), JSON(Data{"poll_started_at": started.Format(time.RFC3339Nano), "poll_cursor": cursor.Format(time.RFC3339Nano)})); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.pollGitHubChannel(ctx, Data{"channel_id": Str(ghCh, "id"), "version": Num(ghCh, "version")}); err != nil {
+		t.Fatal(err)
+	}
+	if sheetCommentsCalled.Load() {
+		t.Fatal("out-of-filter issue #10 should not fetch comments")
+	}
+	// Only Issue #11 enters ingest_events; PR #20 failed Stage-1 path/keyword filter; PR #21 and #22 queued summarize_pr jobs.
+	if n := supportCount(t, s, "SELECT count(*) FROM ingest_events WHERE connector_id=$1", ghCo); n != 1 {
+		t.Fatalf("expected 1 filtered issue event, got %d", n)
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM jobs WHERE kind='summarize_pr'"); n != 2 {
+		t.Fatalf("expected 2 summarize_pr jobs (#21 and #22), got %d", n)
+	}
+
+	// Run summarize_pr jobs: #21 is in_scope -> notifies Feishu; #22 is out_of_scope -> silently skipped!
+	if err := s.summarizeGitHubPR(ctx, Data{"channel_id": Str(ghCh, "id"), "pr_number": 21, "stage": "opened"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.summarizeGitHubPR(ctx, Data{"channel_id": Str(ghCh, "id"), "pr_number": 22, "stage": "opened"}); err != nil {
+		t.Fatal(err)
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM external_operations WHERE kind='notify' AND dedupe_key LIKE 'pr-notify:%'"); n != 1 {
+		t.Fatalf("expected exactly 1 PR notification (for #21 only), got %d", n)
+	}
+	var prCardBody, prCardURL string
+	if err := s.DB.QueryRow(ctx, "SELECT request->>'body', request->>'approval_url' FROM external_operations WHERE dedupe_key LIKE 'pr-notify:%'").Scan(&prCardBody, &prCardURL); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(prCardBody, "owner/repo#21") || !strings.Contains(prCardBody, "新增本地密钥签发 DPoP Proof") || prCardURL != "https://github.com/owner/repo/pull/21" {
+		t.Fatalf("unexpected PR notification card: body=%q url=%q", prCardBody, prCardURL)
+	}
+
+	// Process Issue #11 through ingest -> classify -> verify focus_scope passed and issue notification queued!
+	var evID string
+	if err := s.DB.QueryRow(ctx, "SELECT id FROM ingest_events WHERE connector_id=$1", ghCo).Scan(&evID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.consumeSupportEvent(ctx, evID); err != nil {
+		t.Fatal(err)
+	}
+	var caseID string
+	if err := s.DB.QueryRow(ctx, "SELECT id FROM cases WHERE channel_id=$1", Str(ghCh, "id")).Scan(&caseID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ProcessSupportJob(ctx, "classify", Data{"case_id": caseID}); err != nil {
+		t.Fatal(err)
+	}
+	if !sawConfiguredScope.Load() {
+		t.Fatal("classify did not receive configured_support_scope from channel focus_scope")
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM external_operations WHERE kind='notify' AND dedupe_key LIKE 'issue-notify:%'"); n != 1 {
+		t.Fatalf("expected 1 issue notification to Feishu group, got %d", n)
 	}
 }

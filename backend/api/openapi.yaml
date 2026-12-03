@@ -7699,7 +7699,61 @@
             "minimum": 0,
             "maximum": 1440,
             "default": 0,
-            "description": "Polling interval in minutes for GitHub Issue channels; 0 disables polling."
+            "description": "Polling interval in minutes for GitHub channels; 0 disables polling."
+          },
+          "poll_scope": {
+            "type": "string",
+            "enum": [
+              "issues",
+              "all",
+              "pulls"
+            ],
+            "default": "issues",
+            "description": "GitHub polling scope: issues only, both issues and pull requests, or pull requests only."
+          },
+          "watch_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional repository-relative path prefixes used to pre-filter changed files in polled pull requests."
+          },
+          "watch_labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional GitHub label names used to pre-filter issues and pull requests."
+          },
+          "watch_keywords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional case-insensitive keywords matched against titles, bodies, or branch names."
+          },
+          "focus_scope": {
+            "type": "string",
+            "description": "Optional module/topic description used by the model to semantically filter out-of-scope issues and pull requests."
+          },
+          "pr_action": {
+            "type": "string",
+            "enum": [
+              "case",
+              "notify_summary",
+              "both"
+            ],
+            "default": "case",
+            "description": "Action when a matching external pull request is polled."
+          },
+          "notify_issues": {
+            "type": "boolean",
+            "default": false,
+            "description": "Whether in-scope GitHub issues should also trigger a notification card to notify_channel_id."
+          },
+          "notify_channel_id": {
+            "type": "string",
+            "description": "Target internal channel ID (such as a Feishu group) for PR and issue summary notifications."
           },
           "last_polled_at": {
             "type": "string",

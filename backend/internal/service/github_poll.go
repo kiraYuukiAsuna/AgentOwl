@@ -2,7 +2,9 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -56,6 +58,106 @@ type githubPollItem struct {
 	comments []integration.Event
 }
 
+type githubPRSummaryJob struct {
+	number int
+	stage  string
+}
+
+func matchGitHubLabelsOrKeywords(watchLabels, watchKeywords, labels []string, texts ...string) bool {
+	for _, wl := range watchLabels {
+		wl = strings.TrimSpace(wl)
+		if wl == "" {
+			continue
+		}
+		for _, l := range labels {
+			if strings.EqualFold(wl, strings.TrimSpace(l)) {
+				return true
+			}
+		}
+	}
+	if len(watchKeywords) > 0 {
+		combined := strings.ToLower(strings.Join(texts, "\n"))
+		for _, kw := range watchKeywords {
+			kw = strings.ToLower(strings.TrimSpace(kw))
+			if kw != "" && strings.Contains(combined, kw) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func listPRFilesUpTo(ctx context.Context, gh *integration.GitHubClient, number, maxPages int) ([]integration.GitHubPullRequestFile, error) {
+	var all []integration.GitHubPullRequestFile
+	for page := 1; page <= maxPages; page++ {
+		items, err := gh.ListPullRequestFiles(ctx, number, page, 100)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, items...)
+		if len(items) < 100 {
+			break
+		}
+	}
+	return all, nil
+}
+
+func matchGitHubPRPaths(files []integration.GitHubPullRequestFile, watchPaths []string) bool {
+	for _, f := range files {
+		if f.Filename != "" && pathAllowed(f.Filename, watchPaths) {
+			return true
+		}
+		if f.PreviousFilename != "" && pathAllowed(f.PreviousFilename, watchPaths) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) githubChannelClient(ctx context.Context, q DB, ch, co, coSecrets Data) (*integration.GitHubClient, string, string, int64, []string, error) {
+	secrets := Data{}
+	for k, v := range coSecrets {
+		secrets[k] = v
+	}
+	owner, repo := Str(co, "owner"), Str(co, "repo")
+	repoVersion := int64(0)
+	rid := fallback(Str(co, "repository_id"), Str(ch, "repository_id"))
+	if rid != "" {
+		r, repoSecrets, err := s.config(ctx, q, rid, "repositories")
+		if err != nil {
+			return nil, "", "", 0, nil, err
+		}
+		if !Bool(r, "enabled") {
+			return nil, "", "", 0, nil, Fail(409, "repository_disabled", "仓库未启用")
+		}
+		if owner == "" || repo == "" || Str(co, "repository_id") != "" {
+			owner, repo = Str(r, "owner"), Str(r, "repo")
+		}
+		if Str(co, "repository_id") != "" {
+			repoVersion = Num(r, "version")
+		}
+		for k, v := range repoSecrets {
+			secrets["repository_"+k] = v
+			if k == "token" && Str(secrets, "token") == "" {
+				secrets["token"] = v
+			}
+		}
+	}
+	knownSecrets := []string{}
+	for _, value := range secrets {
+		if v, ok := value.(string); ok && v != "" {
+			knownSecrets = append(knownSecrets, v)
+		}
+	}
+	cli, err := integration.NewGitHubClient(integration.GitHubConfig{
+		BaseURL: Str(co, "base_url"),
+		Token:   Str(secrets, "token"),
+		Owner:   owner,
+		Repo:    repo,
+	})
+	return cli, owner, repo, repoVersion, knownSecrets, err
+}
+
 func (s *Service) pollGitHubChannel(ctx context.Context, p Data) error {
 	ch, _, err := s.config(ctx, s.DB, Str(p, "channel_id"), "channels")
 	if err != nil {
@@ -84,43 +186,38 @@ func (s *Service) pollGitHubChannel(ctx context.Context, p Data) error {
 	if since.Before(started) {
 		since = started.Add(-time.Second)
 	}
-	adapter, _, err := s.sourceAdapter(ctx, s.DB, co)
+	ghClient, owner, repo, repoVersion, knownSecrets, err := s.githubChannelClient(ctx, s.DB, ch, co, secret)
 	if err != nil {
 		return err
 	}
-	owner, repo := Str(co, "owner"), Str(co, "repo")
-	repoVersion := int64(0)
-	if rid := Str(co, "repository_id"); rid != "" {
-		r, repoSecrets, e := s.config(ctx, s.DB, rid, "repositories")
-		if e != nil {
-			return e
-		}
-		owner, repo, repoVersion = Str(r, "owner"), Str(r, "repo"), Num(r, "version")
-		for k, v := range repoSecrets {
-			secret["repository_"+k] = v
-		}
-	}
+	adapter := integration.GitHubSource{Client: ghClient}
 	repository := owner + "/" + repo
 	if !strings.EqualFold(Str(ch, "poll_repository"), repository) {
 		return Fail(409, "poll_repository_changed", "GitHub 仓库已更改，请关闭后重新开启定时轮询")
 	}
 	scope := Str(ch, "external_id")
-	number := 0
-	if strings.HasPrefix(scope, "issue:") {
-		number, err = strconv.Atoi(strings.TrimPrefix(scope, "issue:"))
-		if err != nil || number < 1 {
-			return Fail(422, "invalid_channel", "Issue 渠道 ID 无效")
+	if strings.HasPrefix(scope, "issue:") || strings.HasPrefix(scope, "pull:") {
+		rawNum := strings.SplitN(scope, ":", 2)[1]
+		number, convErr := strconv.Atoi(rawNum)
+		if convErr != nil || number < 1 {
+			return Fail(422, "invalid_channel", "Issue / PR 渠道 ID 无效")
 		}
 	} else if !strings.EqualFold(scope, repository) {
 		return Fail(422, "invalid_channel", "轮询渠道的仓库范围与平台账号不一致")
 	}
+	pollScope := fallback(Str(ch, "poll_scope"), "issues")
+	prAction := fallback(Str(ch, "pr_action"), "case")
+	watchPaths := Strings(ch, "watch_paths")
+	watchLabels := Strings(ch, "watch_labels")
+	watchKeywords := Strings(ch, "watch_keywords")
+
 	issues := []integration.Event{}
 	cursorPage := ""
 	for page := 1; ; page++ {
 		if page > 200 {
 			return Fail(422, "poll_page_limit", "轮询超过分页上限，请缩小渠道范围")
 		}
-		result, e := adapter.ReadThread(ctx, integration.SourceRead{ChannelID: scope, Repository: repository, Cursor: cursorPage, Since: since})
+		result, e := adapter.ReadThread(ctx, integration.SourceRead{ChannelID: scope, Repository: repository, Cursor: cursorPage, Since: since, Scope: pollScope})
 		if e != nil {
 			return e
 		}
@@ -131,12 +228,69 @@ func (s *Service) pollGitHubChannel(ctx context.Context, p Data) error {
 		cursorPage = result.NextCursor
 	}
 	items := make([]githubPollItem, 0, len(issues))
+	prSummaries := []githubPRSummaryJob{}
 	for _, issue := range issues {
+		var alreadyTracked bool
+		if e := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_messages WHERE connector_id=$1 AND channel_id=$2 AND external_id=$3 AND NOT deleted)`, Str(co, "id"), Str(ch, "id"), issue.MessageID).Scan(&alreadyTracked); e != nil {
+			return e
+		}
+		if issue.Kind == "github.pull_request" {
+			var ownDevPR bool
+			if issue.SourceURL != "" {
+				if e := s.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM dev_tasks WHERE pr_url=$1)`, issue.SourceURL).Scan(&ownDevPR); e != nil {
+					return e
+				}
+			}
+			if ownDevPR {
+				continue
+			}
+			needDetail := prAction == "notify_summary" || prAction == "both" || (!alreadyTracked && (len(watchPaths) > 0 || len(watchLabels) > 0 || len(watchKeywords) > 0))
+			var pr integration.GitHubPullRequest
+			if needDetail {
+				var prErr error
+				pr, prErr = ghClient.GetPullRequest(ctx, issue.Number)
+				if prErr != nil {
+					return prErr
+				}
+			}
+			if !alreadyTracked && (len(watchPaths) > 0 || len(watchLabels) > 0 || len(watchKeywords) > 0) {
+				matched := matchGitHubLabelsOrKeywords(watchLabels, watchKeywords, issue.Labels, pr.Title, pr.Body, pr.Head.Ref)
+				if !matched && len(watchPaths) > 0 {
+					files, fileErr := listPRFilesUpTo(ctx, ghClient, issue.Number, 3)
+					if fileErr != nil {
+						return fileErr
+					}
+					matched = matchGitHubPRPaths(files, watchPaths)
+				}
+				if !matched {
+					continue
+				}
+			}
+			if (prAction == "notify_summary" || prAction == "both") && Str(ch, "notify_channel_id") != "" {
+				stage := ""
+				if pr.Merged && pr.MergedAt != nil && !pr.MergedAt.Before(started) && !pr.MergedAt.After(end) {
+					stage = "merged:" + fallback(pr.MergeCommitSHA, strconv.FormatInt(pr.MergedAt.Unix(), 10))
+				} else if !pr.Draft && pr.State == "open" && !pr.CreatedAt.Before(started) && !pr.CreatedAt.After(end) {
+					stage = "opened"
+				}
+				if stage != "" {
+					prSummaries = append(prSummaries, githubPRSummaryJob{number: issue.Number, stage: stage})
+				}
+			}
+			if prAction == "notify_summary" {
+				continue
+			}
+		} else if !alreadyTracked && (len(watchLabels) > 0 || len(watchKeywords) > 0) {
+			if !matchGitHubLabelsOrKeywords(watchLabels, watchKeywords, issue.Labels, issue.Text) {
+				continue
+			}
+		}
+
 		item := githubPollItem{issue: issue}
 		cursorPage = ""
 		for page := 1; ; page++ {
 			if page > 200 {
-				return Fail(422, "poll_page_limit", "Issue 评论轮询超过分页上限")
+				return Fail(422, "poll_page_limit", "评论轮询超过分页上限")
 			}
 			result, e := adapter.ReadThread(ctx, integration.SourceRead{ThreadID: issue.ChannelID, Repository: repository, Cursor: cursorPage, Since: since})
 			if e != nil {
@@ -154,12 +308,6 @@ func (s *Service) pollGitHubChannel(ctx context.Context, p Data) error {
 			cursorPage = result.NextCursor
 		}
 		items = append(items, item)
-	}
-	knownSecrets := []string{}
-	for _, value := range secret {
-		if v, ok := value.(string); ok && v != "" {
-			knownSecrets = append(knownSecrets, v)
-		}
 	}
 	return s.transaction(ctx, func(tx pgx.Tx) error {
 		if err := lockExecutionSettings(ctx, tx); err != nil {
@@ -189,6 +337,12 @@ func (s *Service) pollGitHubChannel(ctx context.Context, p Data) error {
 			r := configPublic(rawRepo)
 			if Num(r, "version") != repoVersion || !Bool(r, "enabled") {
 				return Conflict
+			}
+		}
+		for _, job := range prSummaries {
+			key := fmt.Sprintf("pr-digest:%s:%d:%s", Str(ch, "id"), job.number, job.stage)
+			if e = enqueue(ctx, tx, "summarize_pr", key, Data{"channel_id": Str(ch, "id"), "pr_number": job.number, "stage": job.stage}, 0); e != nil {
+				return e
 			}
 		}
 		for _, item := range items {
@@ -265,4 +419,256 @@ func (s *Service) pollGitHubChannel(ctx context.Context, p Data) error {
 		_, e = tx.Exec(ctx, `UPDATE configs SET data=data||$2::jsonb,updated_at=now() WHERE id=$1`, Str(ch, "id"), JSON(Data{"poll_cursor": end.Format(time.RFC3339Nano), "last_polled_at": end.Format(time.RFC3339Nano), "poll_last_error": ""}))
 		return e
 	})
+}
+
+func (s *Service) summarizeGitHubPR(ctx context.Context, p Data) error {
+	channelID := Str(p, "channel_id")
+	prNumber := int(Num(p, "pr_number"))
+	stage := Str(p, "stage")
+	if channelID == "" || prNumber <= 0 || stage == "" {
+		return nil
+	}
+	ch, _, err := s.config(ctx, s.DB, channelID, "channels")
+	if errors.Is(err, NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	notifyID := Str(ch, "notify_channel_id")
+	if !Bool(ch, "enabled") || notifyID == "" {
+		return nil
+	}
+	co, secret, err := s.config(ctx, s.DB, Str(ch, "connector_id"), "connectors")
+	if errors.Is(err, NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if connectorDisabled(co) || Str(co, "provider") != "github" {
+		return nil
+	}
+	gh, owner, repo, _, knownSecrets, err := s.githubChannelClient(ctx, s.DB, ch, co, secret)
+	if err != nil {
+		return err
+	}
+	pr, err := gh.GetPullRequest(ctx, prNumber)
+	if err != nil {
+		return err
+	}
+	files, err := listPRFilesUpTo(ctx, gh, prNumber, 2)
+	if err != nil {
+		return err
+	}
+	type fileDigest struct {
+		Filename  string `json:"filename"`
+		Status    string `json:"status"`
+		Additions int    `json:"additions"`
+		Deletions int    `json:"deletions"`
+		Patch     string `json:"patch,omitempty"`
+	}
+	totalAdd, totalDel, patchBytes := 0, 0, 0
+	digests := make([]fileDigest, 0, len(files))
+	for _, f := range files {
+		totalAdd += f.Additions
+		totalDel += f.Deletions
+		patch := ""
+		if f.Patch != "" && patchBytes < 16000 {
+			patch = boundedText(integration.Redact(f.Patch, knownSecrets...), 16000-patchBytes)
+			patchBytes += len(patch)
+		}
+		digests = append(digests, fileDigest{Filename: f.Filename, Status: f.Status, Additions: f.Additions, Deletions: f.Deletions, Patch: patch})
+	}
+	focusScope := Str(ch, "focus_scope")
+	eventKind := "opened"
+	if strings.HasPrefix(stage, "merged:") {
+		eventKind = "merged"
+	}
+	promptBytes, err := json.Marshal(Data{
+		"repository":  owner + "/" + repo,
+		"event":       eventKind,
+		"focus_scope": focusScope,
+		"pr": Data{
+			"number": pr.Number,
+			"title":  boundedText(integration.Redact(pr.Title, knownSecrets...), 500),
+			"author": pr.User.Login,
+			"state":  pr.State,
+			"merged": pr.Merged,
+			"head":   pr.Head.Ref,
+			"base":   pr.Base.Ref,
+			"body":   boundedText(integration.Redact(pr.Body, knownSecrets...), 6000),
+		},
+		"files": digests,
+	})
+	if err != nil {
+		return err
+	}
+
+	var summary integration.PullRequestSummary
+	model, modelErr := s.CurrentModel(ctx)
+	if modelErr != nil {
+		if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, modelErr); retryErr != nil {
+			return retryErr
+		} else if retry {
+			return modelErr
+		}
+	}
+	if model != nil {
+		reservation, reserveErr := s.ReserveBudget(ctx, fmt.Sprintf("pr-summary:%s:%d", channelID, prNumber), int64(len(promptBytes)+4096))
+		if reserveErr != nil {
+			if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, reserveErr); retryErr != nil {
+				return retryErr
+			} else if retry {
+				return reserveErr
+			}
+			if focusScope != "" {
+				return reserveErr
+			}
+		} else {
+			var usage integration.Usage
+			summary, usage, err = model.SummarizePullRequest(ctx, string(promptBytes))
+			if err != nil {
+				_ = s.SettleBudget(ctx, reservation, 0)
+				if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {
+					return retryErr
+				} else if retry {
+					return err
+				}
+				if focusScope != "" {
+					return err
+				}
+			} else if settleErr := s.SettleBudget(ctx, reservation, usage.TotalTokens); settleErr != nil {
+				return settleErr
+			} else if focusScope != "" && !summary.InScope {
+				return nil
+			}
+		}
+	} else if focusScope != "" {
+		return Fail(409, "model_unavailable", "已配置关注模块语义过滤，请先启用模型")
+	}
+
+	header := fmt.Sprintf("GitHub 新 PR · %s/%s#%d", owner, repo, pr.Number)
+	if eventKind == "merged" {
+		header = fmt.Sprintf("GitHub PR 已合并 · %s/%s#%d", owner, repo, pr.Number)
+	}
+	var b strings.Builder
+	b.WriteString(header + "\n")
+	b.WriteString("标题：" + strings.TrimSpace(pr.Title) + "\n")
+	meta := fmt.Sprintf("作者：%s  分支：%s → %s", fallback(pr.User.Login, "unknown"), pr.Head.Ref, pr.Base.Ref)
+	if m := strings.TrimSpace(summary.Module); m != "" {
+		meta += "  模块：" + m
+	}
+	b.WriteString(meta + "\n")
+	if text := strings.TrimSpace(summary.Summary); text != "" {
+		b.WriteString("改动总结：" + text + "\n")
+	}
+	for _, h := range summary.Highlights {
+		if h = strings.TrimSpace(h); h != "" {
+			b.WriteString("• " + h + "\n")
+		}
+	}
+	fmt.Fprintf(&b, "变更统计：%d 个文件（+%d / -%d）", len(files), totalAdd, totalDel)
+	body := boundedText(integration.Redact(b.String(), knownSecrets...), 2500)
+
+	return s.transaction(ctx, func(tx pgx.Tx) error {
+		targetCh, _, e := s.config(ctx, tx, notifyID, "channels")
+		if errors.Is(e, NotFound) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		if !Bool(targetCh, "enabled") || Str(targetCh, "visibility") != "internal" {
+			return nil
+		}
+		targetCo, _, e := s.config(ctx, tx, Str(targetCh, "connector_id"), "connectors")
+		if e != nil {
+			return e
+		}
+		if connectorDisabled(targetCo) {
+			return nil
+		}
+		opID := ID()
+		request := Data{"body": body, "card_nonce": Token(), "approval_url": pr.HTMLURL}
+		target := Data{"channel_id": notifyID, "channel_version": Num(targetCh, "version"), "connector_id": Str(targetCo, "id"), "connector_version": Num(targetCo, "version"), "external_id": Str(targetCh, "external_id")}
+		dedupe := fmt.Sprintf("pr-notify:%s:%d:%s", channelID, prNumber, stage)
+		var inserted string
+		e = tx.QueryRow(ctx, "INSERT INTO external_operations(id,kind,subject_id,dedupe_key,target,request) VALUES($1,'notify',$2,$3,$4,$5) ON CONFLICT(dedupe_key) DO NOTHING RETURNING id", opID, channelID, dedupe, JSON(target), JSON(request)).Scan(&inserted)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return nil
+		}
+		if e != nil {
+			return e
+		}
+		return enqueue(ctx, tx, "dispatch_external", "dispatch:"+opID, Data{"operation_id": opID}, 0)
+	})
+}
+
+func (s *Service) queueChannelIssueNotification(ctx context.Context, tx pgx.Tx, c Data, cls integration.Classification) error {
+	srcCh, _, err := s.config(ctx, tx, Str(c, "channel_id"), "channels")
+	if errors.Is(err, NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	notifyID := Str(srcCh, "notify_channel_id")
+	if !Bool(srcCh, "enabled") || !Bool(srcCh, "notify_issues") || notifyID == "" {
+		return nil
+	}
+	srcCo, _, err := s.config(ctx, tx, Str(srcCh, "connector_id"), "connectors")
+	if err != nil || Str(srcCo, "provider") != "github" {
+		return nil
+	}
+	targetCh, _, err := s.config(ctx, tx, notifyID, "channels")
+	if errors.Is(err, NotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !Bool(targetCh, "enabled") || Str(targetCh, "visibility") != "internal" {
+		return nil
+	}
+	targetCo, _, err := s.config(ctx, tx, Str(targetCh, "connector_id"), "connectors")
+	if err != nil || connectorDisabled(targetCo) {
+		return err
+	}
+	var sourceURL, externalID string
+	_ = tx.QueryRow(ctx, `SELECT source_url,external_id FROM source_messages WHERE case_id=$1 AND NOT deleted ORDER BY created_at,id LIMIT 1`, Str(c, "id")).Scan(&sourceURL, &externalID)
+	if strings.HasPrefix(externalID, "pull:") {
+		return nil
+	}
+	num := Num(Object(c, "environment"), "source_number")
+	header := "GitHub 新 Issue"
+	if repo := Str(srcCh, "poll_repository"); repo != "" && num > 0 {
+		header = fmt.Sprintf("GitHub 新 Issue · %s#%d", repo, num)
+	} else if num > 0 {
+		header = fmt.Sprintf("GitHub 新 Issue · #%d", num)
+	}
+	var b strings.Builder
+	b.WriteString(header + "\n")
+	b.WriteString("标题：" + strings.TrimSpace(Str(c, "title")) + "\n")
+	b.WriteString(fmt.Sprintf("模块：%s  类型：%s\n", fallback(Str(c, "module"), "general"), fallback(cls.Type, "question")))
+	if reason := strings.TrimSpace(cls.Reason); reason != "" {
+		b.WriteString("摘要：" + reason)
+	}
+	link := sourceURL
+	if !safeReferenceURL(link) {
+		link = strings.TrimRight(s.Config.PublicURL, "/") + "/cases/" + Str(c, "id")
+	}
+	opID := ID()
+	request := Data{"body": boundedText(integration.Redact(b.String()), 2500), "card_nonce": Token(), "approval_url": link}
+	target := Data{"channel_id": notifyID, "channel_version": Num(targetCh, "version"), "connector_id": Str(targetCo, "id"), "connector_version": Num(targetCo, "version"), "external_id": Str(targetCh, "external_id")}
+	dedupe := fmt.Sprintf("issue-notify:%s:%s", Str(srcCh, "id"), Str(c, "id"))
+	var inserted string
+	err = tx.QueryRow(ctx, "INSERT INTO external_operations(id,kind,subject_id,dedupe_key,target,request) VALUES($1,'notify',$2,$3,$4,$5) ON CONFLICT(dedupe_key) DO NOTHING RETURNING id", opID, Str(c, "id"), dedupe, JSON(target), JSON(request)).Scan(&inserted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return enqueue(ctx, tx, "dispatch_external", "dispatch:"+opID, Data{"operation_id": opID}, 0)
 }

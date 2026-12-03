@@ -330,6 +330,18 @@ func (s *Service) ingestVerifiedEvent(ctx context.Context, provider, connectorID
 		}
 	}
 	if provider == "github" {
+		if !event.Deleted && !event.Bot && (event.Kind == "github.issues" || event.Kind == "github.pull_request") {
+			watchLabels, watchKeywords, watchPaths := Strings(channel, "watch_labels"), Strings(channel, "watch_keywords"), Strings(channel, "watch_paths")
+			if (len(watchLabels) > 0 || len(watchKeywords) > 0) && !(event.Kind == "github.pull_request" && len(watchPaths) > 0) {
+				var tracked bool
+				if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_messages WHERE connector_id=$1 AND channel_id=$2 AND thread_id=$3 AND NOT deleted)`, connectorID, Str(channel, "id"), sourceThread(*event)).Scan(&tracked); e != nil {
+					return nil, e
+				}
+				if !tracked && !matchGitHubLabelsOrKeywords(watchLabels, watchKeywords, event.Labels, event.Text) {
+					return Data{"ignored": true}, nil
+				}
+			}
+		}
 		result, handled, err := s.ingestGitHubFeedback(ctx, tx, connectorID, channel, *event)
 		if handled {
 			if err == nil {

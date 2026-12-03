@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -280,5 +281,119 @@ func TestSupportCodeAgentAnswersFromBoundRepositoryAndEnforcesPolicyAndInvalidat
 	}
 	if n := supportCount(t, s, "SELECT count(*) FROM replies WHERE id=$1 AND status='failed'", badReply); n != 1 {
 		t.Fatal("expected unread code citation to fail validation and escalate to human after retries")
+	}
+}
+
+func TestSupportCodeAgentPullRequestAndDiffRetrieval(t *testing.T) {
+	s, a := testService(t)
+	ctx := context.Background()
+
+	const commitSHA = "1111111111111111111111111111111111111111"
+	const treeSHA = "2222222222222222222222222222222222222222"
+	const blobSHA = "3333333333333333333333333333333333333333"
+	now := time.Now().UTC().Truncate(time.Second)
+
+	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/owner/repo/git/ref/heads/main":
+			_ = json.NewEncoder(w).Encode(Data{"ref": "refs/heads/main", "object": Data{"sha": commitSHA, "type": "commit"}})
+		case "/repos/owner/repo/git/commits/" + commitSHA:
+			_ = json.NewEncoder(w).Encode(Data{"sha": commitSHA, "tree": Data{"sha": treeSHA}})
+		case "/repos/owner/repo/git/trees/" + treeSHA:
+			_ = json.NewEncoder(w).Encode(Data{"sha": treeSHA, "truncated": false, "tree": []Data{{"path": "README.md", "mode": "100644", "type": "blob", "size": 12, "sha": blobSHA}}})
+		case "/repos/owner/repo/pulls":
+			_ = json.NewEncoder(w).Encode([]Data{{
+				"id": 9001, "number": 2919, "title": "feat(auth): OAuth DPoP-bound AccessToken", "body": "Bind UAT/TAT with local keysigner",
+				"state": "closed", "merged": true, "merged_at": now, "html_url": "https://github.com/owner/repo/pull/2919",
+				"user": Data{"id": 7, "login": "alice"}, "head": Data{"ref": "feat/dpop", "sha": "deadbeef2919"}, "base": Data{"ref": "main", "sha": commitSHA},
+				"created_at": now.Add(-time.Hour), "updated_at": now,
+			}})
+		case "/repos/owner/repo/pulls/2919":
+			_ = json.NewEncoder(w).Encode(Data{
+				"id": 9001, "number": 2919, "title": "feat(auth): OAuth DPoP-bound AccessToken", "body": "Bind UAT/TAT with local keysigner",
+				"state": "closed", "merged": true, "merged_at": now, "html_url": "https://github.com/owner/repo/pull/2919",
+				"user": Data{"id": 7, "login": "alice"}, "head": Data{"ref": "feat/dpop", "sha": "deadbeef2919"}, "base": Data{"ref": "main", "sha": commitSHA},
+				"created_at": now.Add(-time.Hour), "updated_at": now,
+			})
+		case "/repos/owner/repo/pulls/2919/files":
+			_ = json.NewEncoder(w).Encode([]Data{{
+				"sha": "f1", "filename": "internal/auth/dpop.go", "status": "added", "additions": 32, "deletions": 0,
+				"patch": "@@ -0,0 +1,4 @@\n+package auth\n+// VerifyDPoPClockSkew handles clock skew fallback",
+			}})
+		default:
+			t.Errorf("unexpected GitHub request %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer ghServer.Close()
+
+	repo := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
+		return s.SaveConfig(ctx, tx, a, "repositories", "", Data{
+			"name": "cli", "owner": "owner", "repo": "repo", "base_branch": "main", "enabled": true,
+			"token": "ghp_secret_for_pr_test", "config": Data{"base_url": ghServer.URL},
+		})
+	})
+	larkConnectorID, _ := supportLarkFixture(t, s)
+	channel := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
+		return s.SaveConfig(ctx, tx, a, "channels", "", Data{
+			"name": "Lark Group", "connector_id": larkConnectorID, "external_id": "oc_pr_qa",
+			"repository_id": Str(repo, "id"), "visibility": "internal", "reply_mode": "draft", "enabled": true,
+		})
+	})
+
+	var turn atomic.Int32
+	modelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch turn.Add(1) {
+		case 1:
+			_ = json.NewEncoder(w).Encode(Data{
+				"choices": []any{Data{"finish_reason": "tool_calls", "message": Data{"role": "assistant", "tool_calls": []any{Data{
+					"id": "call_list_prs", "type": "function",
+					"function": Data{"name": "list_pull_requests", "arguments": `{"state":"all","query":"dpop"}`},
+				}}}}},
+				"usage": Data{"prompt_tokens": 80, "completion_tokens": 20, "total_tokens": 100},
+			})
+		case 2:
+			if !strings.Contains(string(raw), "#2919 [merged]") {
+				t.Errorf("expected #2919 in list_pull_requests output, got %s", string(raw))
+			}
+			_ = json.NewEncoder(w).Encode(Data{
+				"choices": []any{Data{"finish_reason": "tool_calls", "message": Data{"role": "assistant", "tool_calls": []any{Data{
+					"id": "call_pr_diff", "type": "function",
+					"function": Data{"name": "read_pull_request_diff", "arguments": `{"number":2919,"path":"internal/auth"}`},
+				}}}}},
+				"usage": Data{"prompt_tokens": 100, "completion_tokens": 25, "total_tokens": 125},
+			})
+		default:
+			if !strings.Contains(string(raw), "VerifyDPoPClockSkew") {
+				t.Errorf("expected PR diff content in tool output, got %s", string(raw))
+			}
+			supportModelResponse(w, Data{
+				"disposition":  "answer",
+				"text":         "PR #2919 已合并，在 `internal/auth/dpop.go` 中实现了 DPoP 签名与时钟偏差处理。",
+				"citation_ids": []string{"pr:2919"},
+				"missing_info": []string{},
+			})
+		}
+	}))
+	defer modelServer.Close()
+	saveModelSettingTest(t, s, a, Data{"expected_version": 0, "enabled": true, "base_url": modelServer.URL, "allow_http": true, "model_name": "test"})
+
+	c := supportCase(t, s, a, Str(channel, "id"))
+	replyID := supportReply(t, s, c)
+	if err := s.ProcessSupportJob(ctx, "answer", Data{"reply_id": replyID}); err != nil {
+		t.Fatal(err)
+	}
+	replyRow, err := one(ctx, s.DB, "SELECT to_jsonb(r) FROM replies r WHERE id=$1", replyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(Str(replyRow, "body"), "owner/repo#2919 feat(auth): OAuth DPoP-bound AccessToken https://github.com/owner/repo/pull/2919") {
+		t.Fatalf("missing PR reference link in reply body: %s", Str(replyRow, "body"))
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM replies WHERE id=$1 AND code_evidence->0->>'kind'='pull_request' AND (code_evidence->0->>'pr_number')::int=2919", replyID); n != 1 {
+		t.Fatal("expected PR evidence metadata persisted on reply")
 	}
 }

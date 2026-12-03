@@ -134,7 +134,7 @@ function SettingsSection({ section }: { section: string }) {
   function options(field: SettingField) {
     if (!field.lookup) return field.options ?? [];
     return lookups[field.lookup]
-      .filter(item => field.key !== "notificationChannelId" || channels?.items?.some(channel => channel.id === item.id && channel.enabled && channel.visibility === "internal"))
+      .filter(item => !["notificationChannelId", "notifyChannelId"].includes(field.key) || (item.id !== record?.id && channels?.items?.some(channel => channel.id === item.id && channel.enabled && channel.visibility === "internal")))
       .filter(item => field.key !== "sponsorPrincipalId" || people?.items?.some(person => person.id === item.id && person.active && hasRole(person, "developer") && (hasRole(person,"admin") || ((person.channelIds?.includes("*") || person.channelIds?.includes(String(values.channelId))) && (person.repositoryIds?.includes("*") || person.repositoryIds?.includes(String(values.repositoryId)))))))
       .filter((item: { id?: string | null; name?: string | null; provider?: string | null }) => section !== "sources" || field.lookup !== "connectors" ||
         ("provider" in item && ["feishu", "lark"].includes(String(item.provider))))

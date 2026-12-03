@@ -332,15 +332,45 @@ test("multiline repository inputs trim entries and discard blank lines from text
   }
 });
 
-test("polling interval is configurable only for GitHub Issue channels", () => {
+test("GitHub channel polling, module filtering, and group push fields validate cleanly", () => {
   const base = { name: "test", connectorId: "github-1", externalId: "team/repo", pollIntervalMinutes: "5" };
   assert.ok(fieldKeys("channels", base).has("pollIntervalMinutes"));
+  assert.ok(fieldKeys("channels", base).has("pollScope"));
+  assert.ok(fieldKeys("channels", base).has("watchPaths"));
+  assert.ok(fieldKeys("channels", base).has("focusScope"));
   assert.equal(settingPayload("channels", base, connectors).pollIntervalMinutes, 5);
+  assert.equal(settingPayload("channels", base, connectors).pollScope, "issues");
   assert.equal(settingPayload("channels", { ...base, pollIntervalMinutes: "0" }, connectors).pollIntervalMinutes, 0);
+  assert.equal(settingPayload("channels", { ...base, externalId: "pull:2" }, connectors).externalId, "pull:2");
   assert.throws(() => settingPayload("channels", { ...base, pollIntervalMinutes: "1441" }, connectors));
   assert.throws(() => settingPayload("channels", { ...base, pollIntervalMinutes: "1.5" }, connectors));
-  assert.throws(() => settingPayload("channels", { ...base, externalId: "pull:2" }, connectors));
-  assert.ok(!fieldKeys("channels", { ...base, connectorId: "feishu-1" }).has("pollIntervalMinutes"));
+
+  // PR summary or Issue push requires notifyChannelId
+  assert.throws(() => settingPayload("channels", { ...base, pollScope: "all", prAction: "notify_summary" }, connectors));
+  assert.throws(() => settingPayload("channels", { ...base, notifyIssues: true }, connectors));
+  const filtered = settingPayload("channels", {
+    ...base,
+    pollScope: "all",
+    watchPaths: " internal/auth \n pkg/security \n",
+    watchLabels: "auth\n",
+    watchKeywords: "dpop\noauth",
+    focusScope: " 仅关注授权认证模块 ",
+    prAction: "notify_summary",
+    notifyIssues: true,
+    notifyChannelId: "feishu-ch-1",
+  }, connectors);
+  assert.deepEqual(filtered.watchPaths, ["internal/auth", "pkg/security"]);
+  assert.deepEqual(filtered.watchLabels, ["auth"]);
+  assert.deepEqual(filtered.watchKeywords, ["dpop", "oauth"]);
+  assert.equal(filtered.focusScope, "仅关注授权认证模块");
+  assert.equal(filtered.prAction, "notify_summary");
+  assert.equal(filtered.notifyIssues, true);
+  assert.equal(filtered.notifyChannelId, "feishu-ch-1");
+
+  const feishuKeys = fieldKeys("channels", { ...base, connectorId: "feishu-1" });
+  for (const key of ["pollIntervalMinutes", "pollScope", "watchPaths", "watchLabels", "watchKeywords", "focusScope", "prAction", "notifyIssues", "notifyChannelId"]) {
+    assert.ok(!feishuKeys.has(key), `${key} should be hidden for Feishu channels`);
+  }
   assert.equal(settingPayload("channels", { ...base, connectorId: "feishu-1", externalId: "oc_test" }, connectors).pollIntervalMinutes, 0);
 });
 

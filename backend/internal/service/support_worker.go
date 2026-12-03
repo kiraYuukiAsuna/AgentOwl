@@ -40,6 +40,8 @@ func (s *Service) ProcessSupportJob(ctx context.Context, kind string, p Data) er
 		return s.syncSupportChannel(ctx, p)
 	case "poll_github":
 		return s.pollGitHubChannel(ctx, p)
+	case "summarize_pr":
+		return s.summarizeGitHubPR(ctx, p)
 	case "sync_source":
 		return s.syncSupportSource(ctx, p)
 	case "notify":
@@ -459,6 +461,11 @@ func (s *Service) classifySupport(ctx context.Context, p Data) error {
 		}
 		current["version"] = Num(current, "version") + 1
 		current["module"] = module
+		if !Bool(p, "historical") && Str(current, "channel_id") != "" {
+			if e = s.queueChannelIssueNotification(ctx, tx, current, result); e != nil {
+				return e
+			}
+		}
 		if result.SupportRelevance != "in_scope" || result.NeedsHuman || result.Type == "security" {
 			if Bool(p, "historical") {
 				return caseEvent(ctx, tx, Str(c, "id"), "needs_human", "system", result.Reason, Data{"historical": true})
@@ -740,7 +747,16 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 					body += "；"
 				}
 				label := Str(code, "path")
-				if repoName := Str(code, "repository_name"); repoName != "" {
+				repoName := Str(code, "repository_name")
+				if Str(code, "kind") == "pull_request" {
+					label = "#" + strconv.FormatInt(Num(code, "pr_number"), 10)
+					if repoName != "" {
+						label = repoName + label
+					}
+					if title := strings.TrimSpace(Str(code, "title")); title != "" {
+						label += " " + boundedText(title, 80)
+					}
+				} else if repoName != "" {
 					label = repoName + ":" + label
 				}
 				body += label

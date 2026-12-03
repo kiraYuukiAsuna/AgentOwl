@@ -116,6 +116,7 @@ func (g *GitHubClient) ParseWebhook(headers http.Header, body []byte) (GitHubEve
 		event.SourceRevision = issue.UpdatedAt.Format(time.RFC3339Nano)
 		event.OccurredAt = issue.UpdatedAt
 		event.Deleted = payload.Action == "deleted"
+		event.Labels = githubLabelNames(issue.Labels)
 	case "issue_comment":
 		if payload.Issue == nil || payload.Comment == nil || payload.Comment.ID <= 0 || payload.Issue.Number <= 0 || payload.Action == "" {
 			return GitHubEvent{}, ErrInvalidWebhook
@@ -123,15 +124,20 @@ func (g *GitHubClient) ParseWebhook(headers http.Header, body []byte) (GitHubEve
 		comment := payload.Comment
 		out.Issue = payload.Issue
 		out.Comment = comment
-		event.ChannelID = "issue:" + strconv.Itoa(payload.Issue.Number)
+		prefix := "issue:"
+		if payload.Issue.PullRequest != nil {
+			prefix = "pull:"
+		}
+		event.ChannelID = prefix + strconv.Itoa(payload.Issue.Number)
 		event.MessageID = "comment:" + strconv.FormatInt(comment.ID, 10)
-		event.ParentID = "issue:" + strconv.FormatInt(payload.Issue.ID, 10)
+		event.ParentID = prefix + strconv.FormatInt(payload.Issue.ID, 10)
 		event.Number = payload.Issue.Number
 		event.Text = Redact(comment.Body)
 		event.SourceURL = comment.HTMLURL
 		event.SourceRevision = comment.UpdatedAt.Format(time.RFC3339Nano)
 		event.OccurredAt = comment.UpdatedAt
 		event.Deleted = payload.Action == "deleted"
+		event.Labels = githubLabelNames(payload.Issue.Labels)
 	case "pull_request":
 		if payload.PullRequest == nil || payload.PullRequest.Number <= 0 || payload.PullRequest.ID <= 0 || payload.Action == "" {
 			return GitHubEvent{}, ErrInvalidWebhook
@@ -145,6 +151,7 @@ func (g *GitHubClient) ParseWebhook(headers http.Header, body []byte) (GitHubEve
 		event.SourceURL = pr.HTMLURL
 		event.SourceRevision = pr.UpdatedAt.Format(time.RFC3339Nano)
 		event.OccurredAt = pr.UpdatedAt
+		event.Labels = githubLabelNames(pr.Labels)
 	default:
 		out.Ignored = true
 		return out, nil
@@ -365,6 +372,30 @@ func (g *GitHubClient) ListPullRequests(ctx context.Context, req PullRequestList
 	var out []GitHubPullRequest
 	err = g.api(ctx, http.MethodGet, "/pulls", q, nil, &out)
 	return out, err
+}
+func (g *GitHubClient) ListPullRequestFiles(ctx context.Context, number, page, perPage int) ([]GitHubPullRequestFile, error) {
+	if number <= 0 {
+		return nil, ErrInvalidInput
+	}
+	q, err := pageQuery(page, perPage)
+	if err != nil {
+		return nil, err
+	}
+	var out []GitHubPullRequestFile
+	err = g.api(ctx, http.MethodGet, "/pulls/"+strconv.Itoa(number)+"/files", q, nil, &out)
+	return out, err
+}
+func githubLabelNames(labels []GitHubLabel) []string {
+	if len(labels) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(labels))
+	for _, l := range labels {
+		if name := strings.TrimSpace(l.Name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 func (g *GitHubClient) CreatePullRequest(ctx context.Context, req CreatePullRequestRequest) (GitHubPullRequest, error) {
 	var out GitHubPullRequest

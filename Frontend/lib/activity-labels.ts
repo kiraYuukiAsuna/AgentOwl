@@ -73,6 +73,6 @@ export const backgroundJobs: Record<string, string> = {
   prepare_step: "准备开发阶段", execute_approval: "执行已批准的操作", poll_run: "检查开发运行结果",
   stop_task: "停止开发任务", dispatch_external: "提交平台操作", reconcile_external: "核对平台操作结果",
   sync_source: "同步知识来源", sync_channel: "同步渠道消息", notify: "通知负责人", notify_owner: "通知负责人",
-  track_pr: "同步 PR 状态", poll_github: "定时同步 GitHub 反馈", poll_lark: "定时同步飞书消息",
+  track_pr: "同步 PR 状态", poll_github: "定时同步 GitHub 反馈", summarize_pr: "总结并推送 PR 改动", poll_lark: "定时同步飞书消息",
   verify_connector: "检查平台账号", ingest_event: "处理平台事件",
 };

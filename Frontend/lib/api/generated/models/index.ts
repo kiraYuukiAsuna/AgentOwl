@@ -525,6 +525,10 @@ export interface Channel extends Parsable {
      */
     externalId?: string | null;
     /**
+     * Optional module/topic description used by the model to semantically filter out-of-scope issues and pull requests.
+     */
+    focusScope?: string | null;
+    /**
      * The id property
      */
     id?: string | null;
@@ -549,13 +553,29 @@ export interface Channel extends Parsable {
      */
     name?: string | null;
     /**
-     * Polling interval in minutes for GitHub Issue channels; 0 disables polling.
+     * Target internal channel ID (such as a Feishu group) for PR and issue summary notifications.
+     */
+    notifyChannelId?: string | null;
+    /**
+     * Whether in-scope GitHub issues should also trigger a notification card to notify_channel_id.
+     */
+    notifyIssues?: boolean | null;
+    /**
+     * Polling interval in minutes for GitHub channels; 0 disables polling.
      */
     pollIntervalMinutes?: number | null;
     /**
      * Last terminal polling error, cleared after a successful poll.
      */
     pollLastError?: string | null;
+    /**
+     * GitHub polling scope: issues only, both issues and pull requests, or pull requests only.
+     */
+    pollScope?: Channel_poll_scope | null;
+    /**
+     * Action when a matching external pull request is polled.
+     */
+    prAction?: Channel_pr_action | null;
     /**
      * The reply_mode property
      */
@@ -576,7 +596,21 @@ export interface Channel extends Parsable {
      * The visibility property
      */
     visibility?: string | null;
+    /**
+     * Optional case-insensitive keywords matched against titles, bodies, or branch names.
+     */
+    watchKeywords?: string[] | null;
+    /**
+     * Optional GitHub label names used to pre-filter issues and pull requests.
+     */
+    watchLabels?: string[] | null;
+    /**
+     * Optional repository-relative path prefixes used to pre-filter changed files in polled pull requests.
+     */
+    watchPaths?: string[] | null;
 }
+export type Channel_poll_scope = (typeof Channel_poll_scopeObject)[keyof typeof Channel_poll_scopeObject];
+export type Channel_pr_action = (typeof Channel_pr_actionObject)[keyof typeof Channel_pr_actionObject];
 export interface ChannelList extends Parsable {
     /**
      * The items property
@@ -2322,19 +2356,27 @@ export function deserializeIntoChannel(channel: Partial<Channel> | undefined = {
         "enabled": n => { channel.enabled = n.getBooleanValue(); },
         "expected_version": n => { channel.expectedVersion = n.getNumberValue(); },
         "external_id": n => { channel.externalId = n.getStringValue(); },
+        "focus_scope": n => { channel.focusScope = n.getStringValue(); },
         "id": n => { channel.id = n.getStringValue(); },
         "kind": n => { channel.kind = n.getStringValue(); },
         "last_error": n => { channel.lastError = n.getStringValue(); },
         "last_polled_at": n => { channel.lastPolledAt = n.getStringValue(); },
         "last_synced_at": n => { channel.lastSyncedAt = n.getStringValue(); },
         "name": n => { channel.name = n.getStringValue(); },
+        "notify_channel_id": n => { channel.notifyChannelId = n.getStringValue(); },
+        "notify_issues": n => { channel.notifyIssues = n.getBooleanValue() ?? false; },
         "poll_interval_minutes": n => { channel.pollIntervalMinutes = n.getNumberValue() ?? 0; },
         "poll_last_error": n => { channel.pollLastError = n.getStringValue(); },
+        "poll_scope": n => { channel.pollScope = n.getEnumValue<Channel_poll_scope>(Channel_poll_scopeObject) ?? Channel_poll_scopeObject.Issues; },
+        "pr_action": n => { channel.prAction = n.getEnumValue<Channel_pr_action>(Channel_pr_actionObject) ?? Channel_pr_actionObject.CaseEscaped; },
         "reply_mode": n => { channel.replyMode = n.getStringValue(); },
         "repository_id": n => { channel.repositoryId = n.getStringValue(); },
         "updated_at": n => { channel.updatedAt = n.getStringValue(); },
         "version": n => { channel.version = n.getNumberValue(); },
         "visibility": n => { channel.visibility = n.getStringValue(); },
+        "watch_keywords": n => { channel.watchKeywords = n.getCollectionOfPrimitiveValues<string>("string"); },
+        "watch_labels": n => { channel.watchLabels = n.getCollectionOfPrimitiveValues<string>("string"); },
+        "watch_paths": n => { channel.watchPaths = n.getCollectionOfPrimitiveValues<string>("string"); },
     }
 }
 /**
@@ -5801,17 +5843,25 @@ export function serializeChannel(writer: SerializationWriter, channel: Partial<C
     writer.writeBooleanValue("enabled", channel.enabled);
     writer.writeNumberValue("expected_version", channel.expectedVersion);
     writer.writeStringValue("external_id", channel.externalId);
+    writer.writeStringValue("focus_scope", channel.focusScope);
     writer.writeStringValue("id", channel.id);
     writer.writeStringValue("kind", channel.kind);
     writer.writeStringValue("last_error", channel.lastError);
     writer.writeStringValue("last_synced_at", channel.lastSyncedAt);
     writer.writeStringValue("name", channel.name);
+    writer.writeStringValue("notify_channel_id", channel.notifyChannelId);
+    writer.writeBooleanValue("notify_issues", channel.notifyIssues ?? false);
     writer.writeNumberValue("poll_interval_minutes", channel.pollIntervalMinutes ?? 0);
+    writer.writeEnumValue<Channel_poll_scope>("poll_scope", channel.pollScope ?? Channel_poll_scopeObject.Issues);
+    writer.writeEnumValue<Channel_pr_action>("pr_action", channel.prAction ?? Channel_pr_actionObject.CaseEscaped);
     writer.writeStringValue("reply_mode", channel.replyMode);
     writer.writeStringValue("repository_id", channel.repositoryId);
     writer.writeStringValue("updated_at", channel.updatedAt);
     writer.writeNumberValue("version", channel.version);
     writer.writeStringValue("visibility", channel.visibility);
+    writer.writeCollectionOfPrimitiveValues<string>("watch_keywords", channel.watchKeywords);
+    writer.writeCollectionOfPrimitiveValues<string>("watch_labels", channel.watchLabels);
+    writer.writeCollectionOfPrimitiveValues<string>("watch_paths", channel.watchPaths);
 }
 /**
  * Serializes information the current object
@@ -8366,6 +8416,22 @@ export const CapabilityStatus_statusObject = {
     Observed: "observed",
     Unverified: "unverified",
     Unavailable: "unavailable",
+} as const;
+/**
+ * GitHub polling scope: issues only, both issues and pull requests, or pull requests only.
+ */
+export const Channel_poll_scopeObject = {
+    Issues: "issues",
+    All: "all",
+    Pulls: "pulls",
+} as const;
+/**
+ * Action when a matching external pull request is polled.
+ */
+export const Channel_pr_actionObject = {
+    CaseEscaped: "case",
+    Notify_summary: "notify_summary",
+    Both: "both",
 } as const;
 export const Confirmation_followup_modeObject = {
     Manual: "manual",

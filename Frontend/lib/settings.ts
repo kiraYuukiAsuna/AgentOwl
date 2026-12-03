@@ -275,7 +275,78 @@ export const settingsSections: Record<string, SettingSection> = {
       },
       {
         key: "pollIntervalMinutes", label: "定时同步间隔（分钟）", kind: "number", default: 0,
-        hint: "填 0 关闭；开启后仅定时拉取 Issue 与评论。",
+        group: "GitHub 同步与模块过滤",
+        hint: "填 0 关闭；开启后按下方范围定时拉取 GitHub 仓库动态。",
+      },
+      {
+        key: "pollScope",
+        label: "同步内容范围",
+        kind: "select",
+        default: "issues",
+        group: "GitHub 同步与模块过滤",
+        options: [
+          { value: "issues", label: "仅 Issue" },
+          { value: "all", label: "Issue 与 PR" },
+          { value: "pulls", label: "仅 PR" },
+        ],
+      },
+      {
+        key: "watchPaths",
+        label: "关注代码路径前缀",
+        kind: "lines",
+        group: "GitHub 同步与模块过滤",
+        placeholder: "internal/auth\npkg/security",
+        hint: "每行一个仓库相对路径前缀，用于初筛 PR 改动文件；留空不限路径。",
+      },
+      {
+        key: "watchLabels",
+        label: "关注标签（Label）",
+        kind: "lines",
+        group: "GitHub 同步与模块过滤",
+        placeholder: "auth\nsecurity",
+        hint: "匹配 Issue 或 PR 的标签，与路径、关键词命中任一即通过初筛；留空不限。",
+      },
+      {
+        key: "watchKeywords",
+        label: "关注关键词",
+        kind: "lines",
+        group: "GitHub 同步与模块过滤",
+        placeholder: "oauth\ndpop\ntoken",
+        hint: "不区分大小写匹配标题、正文或分支名；留空不限。",
+      },
+      {
+        key: "focusScope",
+        label: "关注模块说明（AI 二次过滤）",
+        kind: "textarea",
+        group: "GitHub 同步与模块过滤",
+        placeholder: "例如：仅关注授权认证（OAuth、DPoP、keypair）与平台安全、风控模块，忽略其他无关子命令",
+        hint: "初筛命中后交由模型二次判断语义范围，不属于该模块的 Issue / PR 将自动忽略。",
+      },
+      {
+        key: "prAction",
+        label: "外部 PR 处理方式",
+        kind: "select",
+        default: "case",
+        group: "群聊推送",
+        options: [
+          { value: "case", label: "接入工单事件流" },
+          { value: "notify_summary", label: "总结改动推送到群聊" },
+          { value: "both", label: "总结推送到群聊并接入工单" },
+        ],
+      },
+      {
+        key: "notifyIssues",
+        label: "命中 Issue 同步推送到群聊",
+        kind: "boolean",
+        default: false,
+        group: "群聊推送",
+      },
+      {
+        key: "notifyChannelId",
+        label: "推送目标群聊",
+        lookup: "channels",
+        group: "群聊推送",
+        hint: "开启 PR 改动总结推送或 Issue 群推送时必填，请选择已启用的内部群聊。",
       },
       visibility,
       enabled,
@@ -646,6 +717,18 @@ export const settingsSections: Record<string, SettingSection> = {
 type SettingValues = Record<string, unknown>;
 type ConnectorOption = { id?: string | null; provider?: string | null };
 
+const githubChannelFields = new Set([
+  "pollIntervalMinutes",
+  "pollScope",
+  "watchPaths",
+  "watchLabels",
+  "watchKeywords",
+  "focusScope",
+  "prAction",
+  "notifyIssues",
+  "notifyChannelId",
+]);
+
 export function settingFields(
   section: string,
   values: SettingValues,
@@ -661,14 +744,14 @@ export function settingFields(
     }) ?? true)
     .filter((field) => section !== "channels" || field.key !== "kind")
     .filter((field) => section !== "policies" || policyFieldVisible(field.key, values))
-    .filter((field) => section !== "channels" || field.key !== "pollIntervalMinutes" || provider === "github")
+    .filter((field) => section !== "channels" || !githubChannelFields.has(field.key) || provider === "github")
     .map((field) => {
       if (section === "channels" && field.key === "externalId") {
         if (provider === "github") return {
           ...field,
           label: "Issue / PR 或仓库范围",
           placeholder: "issue:123、pull:456 或 owner/repo",
-          hint: "填 owner/repo 监听整个仓库；若需接收某个 PR 的普通评论，请另加 issue:编号。",
+          hint: "填 owner/repo 监听整个仓库（可按下方路径、标签、关键词与模块说明过滤）；或填 issue:编号 / pull:编号。",
         };
         if (provider === "feishu" || provider === "lark") return {
           ...field,
@@ -678,7 +761,7 @@ export function settingFields(
         return { ...field, label: "接收范围" };
       }
       if (section === "channels" && field.key === "repositoryId" && provider === "github") {
-        return { ...field, hint: "留空时自动复用该 GitHub 账号关联的代码仓库；绑定后答疑可只读检索仓库代码。" };
+        return { ...field, hint: "留空时自动复用该 GitHub 账号关联的代码仓库；绑定后答疑可只读检索仓库代码与 PR。" };
       }
       if (section === "channels" && field.key === "replyMode" && provider === "github") {
         return { ...field, options: field.options?.filter((option) => option.value !== "mentions") };
@@ -772,7 +855,16 @@ export function settingPayload(
     if (provider === "github" && body.replyMode === "mentions") throw new Error("GitHub 渠道请使用草稿、按审批规则回复或人工处理");
     if (provider !== "github") body.pollIntervalMinutes = 0;
     if (Number(body.pollIntervalMinutes ?? 0) > 1440) throw new Error("同步间隔不能超过 1440 分钟");
-    if (provider === "github" && Number(body.pollIntervalMinutes ?? 0) > 0 && String(body.externalId).startsWith("pull:")) throw new Error("PR 渠道暂不支持定时同步");
+    if (provider === "github") {
+      const scope = String(body.pollScope || "issues");
+      const prAction = String(body.prAction || "case");
+      const needsNotify = Boolean(body.notifyIssues) || ((scope === "all" || scope === "pulls" || String(body.externalId).startsWith("pull:")) && (prAction === "notify_summary" || prAction === "both"));
+      if (needsNotify && !String(body.notifyChannelId ?? "").trim()) {
+        throw new Error("开启群聊推送时请选择推送目标群聊");
+      }
+      if (!String(body.notifyChannelId ?? "").trim()) delete body.notifyChannelId;
+      if (!String(body.focusScope ?? "").trim()) delete body.focusScope;
+    }
   }
   if (section === "policies") {
     if (body.expiresAt) { const date = new Date(String(body.expiresAt)); if (!Number.isFinite(date.getTime())) throw new Error("请选择有效的到期时间"); body.expiresAt = date.toISOString(); }

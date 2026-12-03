@@ -43,12 +43,15 @@ func caseRequestFacts(ctx context.Context, q DB, c Data) (Data, error) {
 		if Bool(conversation, "private") {
 			conversation["chat_id"] = Str(Object(c, "environment"), "external_channel_id")
 		} else {
-			ch, e := one(ctx, q, "SELECT jsonb_build_object('chat_id',data->>'external_id','name',name) FROM configs WHERE id::text=$1 AND kind='channels'", Str(m, "channel_id"))
+			ch, e := one(ctx, q, "SELECT jsonb_build_object('chat_id',data->>'external_id','name',name,'focus_scope',COALESCE(data->>'focus_scope','')) FROM configs WHERE id::text=$1 AND kind='channels'", Str(m, "channel_id"))
 			if e != nil && !errors.Is(e, NotFound) {
 				return nil, e
 			}
 			conversation["chat_id"] = Str(ch, "chat_id")
 			conversation["name"] = Str(ch, "name")
+			if focus := Str(ch, "focus_scope"); focus != "" {
+				facts["configured_support_scope"] = focus
+			}
 		}
 		facts["conversation"] = conversation
 		connector, e := one(ctx, q, "SELECT jsonb_build_object('name',name,'open_id',data->>'bot_open_id') FROM configs WHERE id=$1", Str(m, "connector_id"))

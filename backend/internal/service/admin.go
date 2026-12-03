@@ -156,14 +156,14 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 			return nil, e
 		}
 		provider := Str(connector, "provider")
-		if interval > 0 && (provider != "github" || strings.HasPrefix(Str(old, "external_id"), "pull:")) {
-			return nil, Fail(422, "validation", "定时同步仅支持 GitHub Issue 渠道")
+		if interval > 0 && provider != "github" {
+			return nil, Fail(422, "validation", "定时同步仅支持 GitHub 渠道")
 		}
 		old["poll_interval_minutes"] = interval
 		if interval > 0 && Bool(old, "enabled") && (Num(previous, "poll_interval_minutes") == 0 || !Bool(previous, "enabled") || Str(previous, "connector_id") != Str(old, "connector_id") || Str(previous, "external_id") != Str(old, "external_id")) {
 			now := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339Nano)
 			owner, repo := Str(connector, "owner"), Str(connector, "repo")
-			if rid := Str(connector, "repository_id"); rid != "" {
+			if rid := fallback(Str(connector, "repository_id"), strings.TrimSpace(Str(old, "repository_id"))); rid != "" && (owner == "" || repo == "") {
 				r, _, err := s.config(ctx, tx, rid, "repositories")
 				if err != nil {
 					return nil, err
@@ -206,6 +206,85 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 				return nil, Fail(409, "repository_disabled", "仓库未启用")
 			}
 			old["repository_id"] = rid
+		}
+		if provider != "github" {
+			for _, field := range []string{"poll_scope", "watch_paths", "watch_labels", "watch_keywords", "focus_scope", "pr_action", "notify_issues", "notify_channel_id"} {
+				delete(old, field)
+			}
+		} else {
+			pollScope := fallback(strings.TrimSpace(Str(old, "poll_scope")), "issues")
+			if !contains([]string{"issues", "all", "pulls"}, pollScope) {
+				return nil, Fail(422, "validation", "同步内容范围无效")
+			}
+			old["poll_scope"] = pollScope
+			prAction := fallback(strings.TrimSpace(Str(old, "pr_action")), "case")
+			if !contains([]string{"case", "notify_summary", "both"}, prAction) {
+				return nil, Fail(422, "validation", "PR 处理方式无效")
+			}
+			old["pr_action"] = prAction
+			if rawNotify, exists := old["notify_issues"]; exists {
+				if _, ok := rawNotify.(bool); !ok {
+					return nil, Fail(422, "validation", "Issue 群推送开关必须为布尔值")
+				}
+			} else {
+				old["notify_issues"] = false
+			}
+			watchPaths := Strings(old, "watch_paths")
+			if len(watchPaths) > 100 {
+				return nil, Fail(422, "validation", "关注路径不能超过 100 条")
+			}
+			for _, p := range watchPaths {
+				if p == "" || strings.HasPrefix(p, "/") || path.Clean(p) != p || p == ".." || strings.HasPrefix(p, "../") {
+					return nil, Fail(422, "validation", "关注路径必须是仓库内的规范相对路径")
+				}
+			}
+			old["watch_paths"] = watchPaths
+			for _, listKey := range []string{"watch_labels", "watch_keywords"} {
+				items := []string{}
+				for _, v := range Strings(old, listKey) {
+					v = strings.TrimSpace(v)
+					if v == "" {
+						continue
+					}
+					if len(v) > 120 {
+						return nil, Fail(422, "validation", "过滤标签或关键词过长")
+					}
+					items = append(items, v)
+				}
+				if len(items) > 100 {
+					return nil, Fail(422, "validation", "过滤标签或关键词不能超过 100 条")
+				}
+				old[listKey] = items
+			}
+			focusScope := strings.TrimSpace(Str(old, "focus_scope"))
+			if len(focusScope) > 2000 {
+				return nil, Fail(422, "validation", "关注模块说明不能超过 2000 字符")
+			}
+			if focusScope == "" {
+				delete(old, "focus_scope")
+			} else {
+				old["focus_scope"] = focusScope
+			}
+			notifyChannelID := strings.TrimSpace(Str(old, "notify_channel_id"))
+			needsNotifyChannel := Bool(old, "notify_issues") || ((pollScope == "all" || pollScope == "pulls" || strings.HasPrefix(Str(old, "external_id"), "pull:")) && (prAction == "notify_summary" || prAction == "both"))
+			if notifyChannelID == "" {
+				delete(old, "notify_channel_id")
+				if needsNotifyChannel {
+					return nil, Fail(422, "validation", "开启群聊推送时请选择有效的内部通知渠道")
+				}
+			} else {
+				if !validID(notifyChannelID) || notifyChannelID == id {
+					return nil, Fail(422, "validation", "请选择有效的内部通知渠道")
+				}
+				targetCh, _, err := s.config(ctx, tx, notifyChannelID, "channels")
+				if err != nil {
+					return nil, err
+				}
+				if !Bool(targetCh, "enabled") || Str(targetCh, "visibility") != "internal" {
+					return nil, Fail(422, "validation", "推送目标必须是已启用的内部消息渠道")
+				}
+				old["notify_channel_id"] = notifyChannelID
+			}
 		}
 	case "repositories":
 		if _, ok := old["pr_poll_interval_minutes"]; !ok {
@@ -490,6 +569,9 @@ func (s *Service) detachConfigReferences(ctx context.Context, q DB, kind, id str
 		if _, e := q.Exec(ctx, "UPDATE configs SET data=data-'channel_id',version=version+1,updated_at=now() WHERE kind='owner-routes' AND data->>'channel_id'=$1", id); e != nil {
 			return e
 		}
+		if _, e := q.Exec(ctx, "UPDATE configs SET data=data-'notify_channel_id',version=version+1,updated_at=now() WHERE kind='channels' AND data->>'notify_channel_id'=$1", id); e != nil {
+			return e
+		}
 		if _, e := q.Exec(ctx, `UPDATE configs SET data=jsonb_set(data,'{channel_ids}',COALESCE((SELECT jsonb_agg(value) FROM jsonb_array_elements_text(data->'channel_ids') AS ids(value) WHERE value<>$1),'[]'::jsonb))||jsonb_build_object('approval_version',version+1),version=version+1,updated_at=now() WHERE kind='policies' AND data->'channel_ids' ? $1`, id); e != nil {
 			return e
 		}
@@ -531,6 +613,7 @@ func (s *Service) ensureConfigDeletable(ctx context.Context, q DB, kind, id stri
 			SELECT 1 FROM cases WHERE channel_id=$1
 			UNION ALL SELECT 1 FROM source_messages WHERE channel_id=$1
 			UNION ALL SELECT 1 FROM configs WHERE kind='owner-routes' AND data->>'channel_id'=$1
+			UNION ALL SELECT 1 FROM configs WHERE kind='channels' AND data->>'notify_channel_id'=$1
 			UNION ALL SELECT 1 FROM configs WHERE kind='policies' AND (data->'channel_ids' ? $1 OR data->>'channel_id'=$1 OR data->>'notification_channel_id'=$1)
 			UNION ALL SELECT 1 FROM knowledge WHERE $1=ANY(channel_ids)
 			UNION ALL SELECT 1 FROM principals WHERE $1=ANY(channel_ids)

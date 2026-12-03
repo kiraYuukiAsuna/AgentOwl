@@ -39,21 +39,32 @@ type GitHubBranch struct {
 	Label string `json:"label"`
 }
 type GitHubPullRequest struct {
-	ID             int64        `json:"id"`
-	Number         int          `json:"number"`
-	Title          string       `json:"title"`
-	Body           string       `json:"body"`
-	State          string       `json:"state"`
-	HTMLURL        string       `json:"html_url"`
-	User           GitHubUser   `json:"user"`
-	Head           GitHubBranch `json:"head"`
-	Base           GitHubBranch `json:"base"`
-	Draft          bool         `json:"draft"`
-	Merged         bool         `json:"merged"`
-	MergedAt       *time.Time   `json:"merged_at"`
-	MergeCommitSHA string       `json:"merge_commit_sha"`
-	CreatedAt      time.Time    `json:"created_at"`
-	UpdatedAt      time.Time    `json:"updated_at"`
+	ID             int64         `json:"id"`
+	Number         int           `json:"number"`
+	Title          string        `json:"title"`
+	Body           string        `json:"body"`
+	State          string        `json:"state"`
+	HTMLURL        string        `json:"html_url"`
+	User           GitHubUser    `json:"user"`
+	Labels         []GitHubLabel `json:"labels"`
+	Head           GitHubBranch  `json:"head"`
+	Base           GitHubBranch  `json:"base"`
+	Draft          bool          `json:"draft"`
+	Merged         bool          `json:"merged"`
+	MergedAt       *time.Time    `json:"merged_at"`
+	MergeCommitSHA string        `json:"merge_commit_sha"`
+	CreatedAt      time.Time     `json:"created_at"`
+	UpdatedAt      time.Time     `json:"updated_at"`
+}
+type GitHubPullRequestFile struct {
+	SHA              string `json:"sha"`
+	Filename         string `json:"filename"`
+	PreviousFilename string `json:"previous_filename"`
+	Status           string `json:"status"`
+	Additions        int    `json:"additions"`
+	Deletions        int    `json:"deletions"`
+	Changes          int    `json:"changes"`
+	Patch            string `json:"patch"`
 }
 type GitHubStatus struct {
 	State     string    `json:"state"`
