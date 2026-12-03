@@ -709,15 +709,15 @@ func TestGitHubApprovedPublishRequests(t *testing.T) {
 }
 
 func TestModelClassificationRejectsMalformedOutput(t *testing.T) {
-	var content = `{"support_relevance":"in_scope","type":"bug","module":"token","reason":"refresh failed","missing_info":[],"needs_human":true}`
+	var content = `{"support_relevance":"in_scope","type":"bug","module":"token","title":"令牌刷新失败","reason":"refresh failed","missing_info":[],"needs_human":true}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { writeJSON(t, w, chatFixture(content, nil, "stop")) }))
 	defer srv.Close()
 	m := mustModel(t, ModelConfig{BaseURL: srv.URL, Model: "test", JSONMode: "json_object", HTTPClient: srv.Client()})
 	result, usage, err := m.Classify(context.Background(), "refresh error")
-	if err != nil || result.SupportRelevance != "in_scope" || usage.TotalTokens != 15 {
+	if err != nil || result.SupportRelevance != "in_scope" || result.Title != "令牌刷新失败" || usage.TotalTokens != 15 {
 		t.Fatalf("classify: %v", err)
 	}
-	content = `{"support_relevance":"in_scope","type":"bug","module":"token","reason":"r","missing_info":[],"needs_human":false,"command":"execute"}`
+	content = `{"support_relevance":"in_scope","type":"bug","module":"token","title":"t","reason":"r","missing_info":[],"needs_human":false,"command":"execute"}`
 	if _, _, err := m.Classify(context.Background(), "x"); !errors.Is(err, ErrInvalidModelOutput) {
 		t.Fatal("extra instruction field accepted")
 	}

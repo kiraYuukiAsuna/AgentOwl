@@ -79,6 +79,7 @@ func TestLarkAutoJoinBotAddedAndMentionReplyWithoutGroupHistoryScope(t *testing.
 			supportModelResponse(w, Data{
 				"type":              "question",
 				"module":            "gateway",
+				"title":             "付款网关 ECONNRESET 错误排查",
 				"support_relevance": "in_scope",
 				"needs_human":       false,
 				"missing_info":      []string{},

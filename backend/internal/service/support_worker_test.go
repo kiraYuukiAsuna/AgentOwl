@@ -168,7 +168,7 @@ func TestRetryClassificationQueuesOnceAndUsesCurrentVersion(t *testing.T) {
 		t.Fatalf("expected one retry event, got %d", n)
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		supportModelResponse(w, Data{"support_relevance": "in_scope", "type": "security", "module": "auth", "reason": "需要人工处理", "missing_info": []string{}, "needs_human": true})
+		supportModelResponse(w, Data{"support_relevance": "in_scope", "type": "security", "module": "auth", "title": "鉴权凭据异常需人工核查", "reason": "需要人工处理", "missing_info": []string{}, "needs_human": true})
 	}))
 	defer server.Close()
 	saveModelSettingTest(t, s, a, Data{"expected_version": 0, "enabled": true, "base_url": server.URL, "allow_http": true, "model_name": "test"})
@@ -638,5 +638,69 @@ func TestMaintainSupportSchedulesSourcesEveryEightHours(t *testing.T) {
 	}
 	if n := supportCount(t, s, "SELECT count(*) FROM jobs a JOIN jobs b ON a.kind='sync_source' AND b.kind='sync_source' AND a.payload->>'source_id'=$1 AND b.payload->>'source_id'=$2 AND a.available_at>=b.available_at+interval '1 second'", staleA, staleB); n != 1 {
 		t.Fatal("periodic sync jobs were not staggered")
+	}
+}
+
+func TestClassifySummarizesCaseTitleAndSkipsAnsweredTimeout(t *testing.T) {
+	s, a := testService(t)
+	ctx := context.Background()
+	connector, ch := supportLarkFixture(t, s)
+	supportConfig(t, s, "owner-routes", Data{"module": "*", "primary_id": a.ID, "channel_id": ch, "enabled": true, "claim_minutes": 1, "resolve_minutes": 5}, nil)
+
+	rawMsg := "@_user_1 \uE0B6 kirayuukiasuna\uE0B0 ~ \u276F lark-cli auth status --verify --json\n{\n  \"verified\": true\n}\n帮我看一下当前 auth 情况正常吗"
+	ev := supportMessage("om_noisy_title", rawMsg, time.Now().Add(-10*time.Minute))
+	h, b := supportSigned(t, "ev-noisy-title", "im.message.receive_v1", ev)
+	ingested, err := s.IngestWebhook(ctx, "feishu", connector, h, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.consumeSupportEvent(ctx, Str(ingested, "id")); err != nil {
+		t.Fatal(err)
+	}
+	c, err := one(ctx, s.DB, "SELECT to_jsonb(c) FROM cases c WHERE channel_id=$1 ORDER BY created_at DESC LIMIT 1", ch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Str(c, "title") != "帮我看一下当前 auth 情况正常吗" {
+		t.Fatalf("expected clean fallback title, got %q", Str(c, "title"))
+	}
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		supportModelResponse(w, Data{
+			"support_relevance": "in_scope",
+			"type":              "question",
+			"module":            "auth",
+			"title":             "咨询 lark-cli auth status 认证状态是否正常",
+			"reason":            "用户询问 auth status 输出含义",
+			"missing_info":      []string{},
+			"needs_human":       false,
+		})
+	}))
+	defer server.Close()
+	saveModelSettingTest(t, s, a, Data{"expected_version": 0, "enabled": true, "base_url": server.URL, "allow_http": true, "model_name": "test"})
+
+	if err = s.ProcessSupportJob(ctx, "classify", Data{"case_id": Str(c, "id")}); err != nil {
+		t.Fatal(err)
+	}
+	var updatedTitle string
+	if err = s.DB.QueryRow(ctx, "SELECT title FROM cases WHERE id=$1", Str(c, "id")).Scan(&updatedTitle); err != nil {
+		t.Fatal(err)
+	}
+	if updatedTitle != "咨询 lark-cli auth status 认证状态是否正常" {
+		t.Fatalf("expected AI summarized title, got %q", updatedTitle)
+	}
+
+	// Simulate an already-sent AI reply covering the latest user message, backdate case created_at past SLA, and ensure MaintainSupport does not spam timeout notifications.
+	if _, err = s.DB.Exec(ctx, "UPDATE cases SET created_at=now()-interval '2 hours' WHERE id=$1", Str(c, "id")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.DB.Exec(ctx, "INSERT INTO replies(id,case_id,body,status,author_id,case_version,updated_at) VALUES($1,$2,'正常可用','sent','system:model',1,now())", ID(), Str(c, "id")); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.MaintainSupport(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM jobs WHERE dedupe_key LIKE $1", "notify-timeout:"+Str(c, "id")+":%"); n != 0 {
+		t.Fatalf("expected 0 timeout notifications after bot already replied, got %d", n)
 	}
 }

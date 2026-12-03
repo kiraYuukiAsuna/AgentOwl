@@ -279,6 +279,7 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 				"support_relevance": "in_scope",
 				"type":              "bug",
 				"module":            "auth",
+				"title":             "DPoP 刷新令牌返回 401",
 				"reason":            "DPoP 刷新令牌报错属于授权认证模块",
 				"missing_info":      []string{},
 				"needs_human":       false,

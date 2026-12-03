@@ -8,10 +8,12 @@ import (
 	"maps"
 	"net/url"
 	"path"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"agentowl/backend/internal/integration"
@@ -59,6 +61,52 @@ func boundedText(s string, n int) string {
 		s = s[:len(s)-1]
 	}
 	return s
+}
+
+var mentionPlaceholderPattern = regexp.MustCompile(`@_user_\d+\s*`)
+
+func sanitizeTitleLine(s string) string {
+	s = mentionPlaceholderPattern.ReplaceAllString(s, "")
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.Is(unicode.Co, r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(s), " ")
+}
+
+func cleanFallbackCaseTitle(raw string) string {
+	lines := strings.Split(raw, "\n")
+	first := ""
+	for _, line := range lines {
+		cleaned := sanitizeTitleLine(line)
+		if cleaned == "" {
+			continue
+		}
+		if first == "" {
+			first = cleaned
+		}
+		if !strings.HasPrefix(cleaned, "{") && !strings.HasPrefix(cleaned, "}") && !strings.HasPrefix(cleaned, "\"") && !strings.Contains(cleaned, "❯") && !strings.HasPrefix(cleaned, "$ ") {
+			return boundedText(cleaned, 120)
+		}
+	}
+	if idx := strings.LastIndex(first, "}"); idx >= 0 && idx+1 < len(first) {
+		if tail := strings.TrimSpace(first[idx+1:]); tail != "" {
+			return boundedText(tail, 120)
+		}
+	}
+	return boundedText(first, 120)
+}
+
+func caseHasCoveringSentReply(ctx context.Context, q DB, caseID string) (bool, error) {
+	var covered bool
+	err := q.QueryRow(ctx, `SELECT EXISTS(
+		SELECT 1 FROM replies r
+		WHERE r.case_id=$1 AND r.status='sent'
+		  AND r.updated_at >= COALESCE((SELECT max(m.created_at) FROM source_messages m WHERE m.case_id=$1 AND NOT m.bot AND NOT m.deleted), '-infinity'::timestamptz)
+	)`, caseID).Scan(&covered)
+	return covered, err
 }
 
 func supportImageContext(images []integration.InputImage) string {
@@ -233,7 +281,7 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 		}
 		if cid == "" && !ev.Deleted && s.shouldCreateCaseForEvent(ch, ev, historical, Str(co, "bot_open_id")) {
 			cid = ID()
-			title := boundedText(strings.TrimSpace(strings.Split(ev.Text, "\n")[0]), 250)
+			title := cleanFallbackCaseTitle(ev.Text)
 			if title == "" {
 				title = "待识别的用户消息"
 			}
@@ -310,7 +358,11 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 			title := "已撤回的用户问题"
 			env["last_message_id"] = ""
 			if len(msgs) > 0 {
-				title = boundedText(strings.TrimSpace(strings.Split(Str(msgs[0], "content"), "\n")[0]), 250)
+				if !ev.Deleted && len(msgs) > 1 && Str(c, "summary") != "" && strings.TrimSpace(Str(c, "title")) != "" {
+					title = Str(c, "title")
+				} else {
+					title = cleanFallbackCaseTitle(Str(msgs[0], "content"))
+				}
 				if title == "" {
 					title = "待识别的用户消息"
 				}
@@ -449,10 +501,17 @@ func (s *Service) classifySupport(ctx context.Context, p Data) error {
 		if result.SupportRelevance == "out_of_scope" {
 			status = "closed"
 		}
-		_, e = tx.Exec(ctx, "UPDATE cases SET support_relevance=$2,category=$3,module=$4,summary=$5,status=$6,version=version+1,updated_at=now() WHERE id=$1", Str(c, "id"), result.SupportRelevance, result.Type, module, boundedText(integration.Redact(result.Reason), 2000), status)
+		caseTitle := Str(current, "title")
+		if Str(current, "source") != "manual" {
+			if summarized := sanitizeTitleLine(integration.Redact(result.Title)); summarized != "" {
+				caseTitle = boundedText(summarized, 120)
+			}
+		}
+		_, e = tx.Exec(ctx, "UPDATE cases SET title=$2,support_relevance=$3,category=$4,module=$5,summary=$6,status=$7,version=version+1,updated_at=now() WHERE id=$1", Str(c, "id"), caseTitle, result.SupportRelevance, result.Type, module, boundedText(integration.Redact(result.Reason), 2000), status)
 		if e != nil {
 			return e
 		}
+		current["title"] = caseTitle
 		if e = caseEvent(ctx, tx, Str(c, "id"), "classified", "system:model", result.Reason, Data{"usage": usage, "classification": result}); e != nil {
 			return e
 		}
@@ -1237,6 +1296,13 @@ func (s *Service) queueSupportNotification(ctx context.Context, p Data) error {
 		if stage == "claim_timeout" && contains([]string{"in_progress", "waiting_fix", "waiting_release"}, Str(c, "status")) {
 			return nil
 		}
+		if (stage == "claim_timeout" || stage == "resolve_timeout") && Str(c, "reply_mode") != "manual" {
+			if covered, err := caseHasCoveringSentReply(ctx, tx, Str(c, "id")); err != nil {
+				return err
+			} else if covered {
+				return nil
+			}
+		}
 		routes, e := many(ctx, tx, "SELECT to_jsonb(c) FROM configs c WHERE kind='owner-routes' AND data->>'enabled'='true' AND data->>'module' IN ($1,'*') ORDER BY (data->>'module'=$1) DESC,id", Str(c, "module"))
 		if e != nil {
 			return e
@@ -1575,7 +1641,15 @@ func (s *Service) MaintainSupport(ctx context.Context) error {
 			}
 			scheduled++
 		}
-		cases, e := many(ctx, tx, "SELECT to_jsonb(c) FROM cases c WHERE status NOT IN ('resolved','closed') AND support_relevance<>'out_of_scope' AND COALESCE(environment->>'historical','false')<>'true' ORDER BY created_at LIMIT 1000")
+		cases, e := many(ctx, tx, `SELECT to_jsonb(c) FROM cases c
+			WHERE status NOT IN ('resolved','closed')
+			  AND support_relevance<>'out_of_scope'
+			  AND COALESCE(environment->>'historical','false')<>'true'
+			  AND (reply_mode='manual' OR NOT EXISTS(
+				SELECT 1 FROM replies r WHERE r.case_id=c.id AND r.status='sent'
+				  AND r.updated_at >= COALESCE((SELECT max(m.created_at) FROM source_messages m WHERE m.case_id=c.id AND NOT m.bot AND NOT m.deleted), '-infinity'::timestamptz)
+			  ))
+			ORDER BY created_at LIMIT 1000`)
 		if e != nil {
 			return e
 		}
