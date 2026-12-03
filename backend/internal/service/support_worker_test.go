@@ -616,3 +616,27 @@ func TestSupportKnowledgeVersionsRespectSnapshotScope(t *testing.T) {
 		t.Fatal("restricted historical snapshot leaked")
 	}
 }
+
+func TestMaintainSupportSchedulesSourcesEveryEightHours(t *testing.T) {
+	s, _ := testService(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	recent := supportConfig(t, s, "knowledge-sources", Data{"kind": "manual", "status": "synced", "last_synced_at": now.Add(-2 * time.Hour)}, nil)
+	staleA := supportConfig(t, s, "knowledge-sources", Data{"kind": "manual", "status": "synced", "last_synced_at": now.Add(-9 * time.Hour)}, nil)
+	staleB := supportConfig(t, s, "knowledge-sources", Data{"kind": "manual", "status": "synced", "last_synced_at": now.Add(-10 * time.Hour)}, nil)
+	if e := s.MaintainSupport(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if e := s.MaintainSupport(ctx); e != nil {
+		t.Fatal(e)
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM jobs WHERE kind='sync_source' AND payload->>'source_id'=$1", recent); n != 0 {
+		t.Fatalf("recent source (<8h) should not sync, got %d jobs", n)
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM jobs WHERE kind='sync_source' AND payload->>'source_id' IN ($1,$2)", staleA, staleB); n != 2 {
+		t.Fatalf("expected 2 due sync jobs, got %d", n)
+	}
+	if n := supportCount(t, s, "SELECT count(*) FROM jobs a JOIN jobs b ON a.kind='sync_source' AND b.kind='sync_source' AND a.payload->>'source_id'=$1 AND b.payload->>'source_id'=$2 AND a.available_at>=b.available_at+interval '1 second'", staleA, staleB); n != 1 {
+		t.Fatal("periodic sync jobs were not staggered")
+	}
+}

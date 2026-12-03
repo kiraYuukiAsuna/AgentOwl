@@ -1546,25 +1546,29 @@ func (s *Service) sourceAudience(ctx context.Context, q DB, src Data, channelID 
 	}
 }
 
-// MaintainSupport is safe to call from multiple workers. Hourly source buckets
+const knowledgeSourceSyncInterval = 8 * time.Hour
+
+// MaintainSupport is safe to call from multiple workers. Eight-hour source buckets
 // and per-case SLA keys are durable dedupe keys, so a restart does not spam users.
 func (s *Service) MaintainSupport(ctx context.Context) error {
 	return s.transaction(ctx, func(tx pgx.Tx) error {
-		sources, e := many(ctx, tx, "SELECT to_jsonb(c) FROM configs c WHERE kind='knowledge-sources' AND COALESCE(data->>'status','pending')<>'revoked' AND COALESCE(data->>'enabled','true')='true' ORDER BY COALESCE(data->>'last_attempt_at',data->>'last_synced_at',''),id LIMIT 1000")
+		sources, e := many(ctx, tx, "SELECT to_jsonb(c) FROM configs c WHERE kind='knowledge-sources' AND COALESCE(data->>'status','pending')<>'revoked' AND COALESCE(data->>'enabled','true')='true' AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.kind='sync_source' AND j.status IN ('pending','running') AND j.payload->>'source_id'=c.id::text) ORDER BY COALESCE(data->>'last_attempt_at',data->>'last_synced_at',''),id LIMIT 1000")
 		if e != nil {
 			return e
 		}
-		bucket := time.Now().UTC().Truncate(time.Hour).Format(time.RFC3339)
+		bucket := time.Now().UTC().Truncate(knowledgeSourceSyncInterval).Format(time.RFC3339)
+		var scheduled time.Duration
 		for _, raw := range sources {
 			source := configPublic(raw)
 			last, err := time.Parse(time.RFC3339Nano, Str(source, "last_synced_at"))
-			if err == nil && time.Since(last) < time.Hour {
+			if err == nil && time.Since(last) < knowledgeSourceSyncInterval {
 				continue
 			}
 			id := Str(source, "id")
-			if e = enqueue(ctx, tx, "sync_source", "source-periodic:"+id+":"+bucket, Data{"source_id": id, "version": Num(source, "version")}, 0); e != nil {
+			if e = enqueue(ctx, tx, "sync_source", "source-periodic:"+id+":"+bucket, Data{"source_id": id, "version": Num(source, "version")}, scheduled*2*time.Second); e != nil {
 				return e
 			}
+			scheduled++
 		}
 		cases, e := many(ctx, tx, "SELECT to_jsonb(c) FROM cases c WHERE status NOT IN ('resolved','closed') AND support_relevance<>'out_of_scope' AND COALESCE(environment->>'historical','false')<>'true' ORDER BY created_at LIMIT 1000")
 		if e != nil {
