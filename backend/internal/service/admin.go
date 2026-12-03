@@ -68,7 +68,7 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		if kind == "connectors" && (contains([]string{"capabilities", "capability_probes", "last_error", "verified_at", "bot_open_id", "sender_id", "repository", "ws_status", "ws_error", "ws_checked_at"}, k) || k == "status" && !contains([]string{"disabled", "unverified"}, Str(b, "status"))) {
 			continue
 		}
-		if kind == "channels" && contains([]string{"poll_started_at", "poll_cursor", "poll_repository", "poll_last_attempt_at", "last_polled_at", "poll_last_error", "poll_source", "poll_batch_id", "poll_batch_end", "poll_batch_version", "poll_connector_version"}, k) {
+		if kind == "channels" && contains([]string{"poll_started_at", "poll_cursor", "poll_repository", "poll_last_attempt_at", "last_polled_at", "poll_last_error", "poll_source", "poll_batch_id", "poll_batch_end", "poll_batch_version", "poll_connector_version", "auto_joined", "bot_removed"}, k) {
 			continue
 		}
 		if contains(secretFields, k) {
@@ -119,6 +119,14 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		if v, ok := old["ws_enabled"]; ok {
 			if _, valid := v.(bool); !valid {
 				return nil, Fail(422, "validation", "长连接开关必须为布尔值")
+			}
+		}
+		if v, ok := old["auto_join_groups"]; ok {
+			if _, valid := v.(bool); !valid {
+				return nil, Fail(422, "validation", "自动接入群聊开关必须为布尔值")
+			}
+			if !contains([]string{"lark", "feishu"}, Str(old, "provider")) {
+				delete(old, "auto_join_groups")
 			}
 		}
 		if Bool(old, "ws_enabled") {
@@ -196,6 +204,8 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 			old["reply_mode"] = fallback(Str(old, "reply_mode"), "draft")
 			old["visibility"] = fallback(Str(old, "visibility"), "internal")
 			old["kind"] = fallback(Str(old, "kind"), "chat")
+		} else {
+			delete(old, "bot_removed")
 		}
 		if !contains([]string{"draft", "mentions", "auto", "manual"}, Str(old, "reply_mode")) {
 			return nil, Fail(422, "validation", "无效回复模式")

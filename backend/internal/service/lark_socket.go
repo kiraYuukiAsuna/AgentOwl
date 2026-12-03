@@ -130,41 +130,56 @@ func (s *Service) runLarkSocket(ctx context.Context, id string) {
 		s.updateSocketStatus(id, version, "error", "长连接配置无效，请检查应用 ID 和密钥")
 		return
 	}
+	if Bool(c, "auto_join_groups") {
+		if Str(c, "bot_open_id") == "" {
+			if openID := s.ensureLarkBotOpenID(ctx, id, cli); openID != "" {
+				c["bot_open_id"] = openID
+			}
+		}
+		s.discoverJoinedLarkGroups(ctx, id, cli)
+	}
+	ingestSocketBody := func(eventCtx context.Context, body []byte, label string) error {
+		incoming, e := cli.ParseLongConnectionEvent(body)
+		if e != nil || incoming.Event == nil {
+			return errors.New("invalid " + label + " event")
+		}
+		if Str(c, "bot_open_id") == "" && len(incoming.Event.MentionedUserIDs) > 0 {
+			if openID := s.ensureLarkBotOpenID(eventCtx, id, cli); openID != "" {
+				c["bot_open_id"] = openID
+			}
+		}
+		bounded, stop := context.WithTimeout(eventCtx, 2500*time.Millisecond)
+		defer stop()
+		if _, e = s.ingestVerifiedEvent(bounded, Str(c, "provider"), id, c, secrets, incoming.Event, nil); e != nil {
+			return errors.New(label + " persistence failed")
+		}
+		return nil
+	}
 	handler := dispatcher.NewEventDispatcher("", "").OnP2MessageReceiveV1(func(eventCtx context.Context, ev *larkim.P2MessageReceiveV1) error {
 		if ev == nil || ev.EventReq == nil {
 			return errors.New("invalid message event")
 		}
-		incoming, e := cli.ParseLongConnectionEvent(ev.EventReq.Body)
-		if e != nil || incoming.Event == nil {
-			return errors.New("invalid message event")
-		}
-		if len(incoming.Event.MentionedUserIDs) == 0 && Str(c, "bot_open_id") != "" {
-			incoming.Event.MentionedUserIDs = []string{Str(c, "bot_open_id")}
-		}
-		bounded, stop := context.WithTimeout(eventCtx, 2500*time.Millisecond)
-		defer stop()
-		_, e = s.ingestVerifiedEvent(bounded, Str(c, "provider"), id, c, secrets, incoming.Event, nil)
-		if e != nil {
-			return errors.New("event persistence failed")
-		}
-		return nil
+		return ingestSocketBody(eventCtx, ev.EventReq.Body, "message")
 	}).OnP2MessageRecalledV1(func(eventCtx context.Context, ev *larkim.P2MessageRecalledV1) error {
 		if ev == nil || ev.EventReq == nil {
 			return errors.New("invalid recall event")
 		}
-		incoming, e := cli.ParseLongConnectionEvent(ev.EventReq.Body)
-		if e != nil || incoming.Event == nil {
-			return errors.New("invalid recall event")
+		return ingestSocketBody(eventCtx, ev.EventReq.Body, "recall")
+	}).OnP2ChatMemberBotAddedV1(func(eventCtx context.Context, ev *larkim.P2ChatMemberBotAddedV1) error {
+		if ev == nil || ev.EventReq == nil {
+			return errors.New("invalid bot added event")
 		}
-		if len(incoming.Event.MentionedUserIDs) == 0 && Str(c, "bot_open_id") != "" {
-			incoming.Event.MentionedUserIDs = []string{Str(c, "bot_open_id")}
+		return ingestSocketBody(eventCtx, ev.EventReq.Body, "bot added")
+	}).OnP2ChatMemberBotDeletedV1(func(eventCtx context.Context, ev *larkim.P2ChatMemberBotDeletedV1) error {
+		if ev == nil || ev.EventReq == nil {
+			return errors.New("invalid bot deleted event")
 		}
-		bounded, stop := context.WithTimeout(eventCtx, 2500*time.Millisecond)
-		defer stop()
-		_, e = s.ingestVerifiedEvent(bounded, Str(c, "provider"), id, c, secrets, incoming.Event, nil)
-		if e != nil {
-			return errors.New("recall persistence failed")
-		}
+		return ingestSocketBody(eventCtx, ev.EventReq.Body, "bot deleted")
+	}).OnP2MessageReadV1(func(context.Context, *larkim.P2MessageReadV1) error {
+		return nil
+	}).OnP2MessageReactionCreatedV1(func(context.Context, *larkim.P2MessageReactionCreatedV1) error {
+		return nil
+	}).OnP2MessageReactionDeletedV1(func(context.Context, *larkim.P2MessageReactionDeletedV1) error {
 		return nil
 	})
 	handler.OnP2CardActionTrigger(func(eventCtx context.Context, ev *larkcallback.CardActionTriggerEvent) (*larkcallback.CardActionTriggerResponse, error) {

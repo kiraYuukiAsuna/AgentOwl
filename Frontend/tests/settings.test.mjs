@@ -46,11 +46,12 @@ test("default Feishu and Lark forms show only their own platform fields", () => 
   for (const values of [{}, { provider: "feishu" }, { provider: "lark" }]) {
     expectFields(
       fieldKeys("connections", values),
-      ["name", "provider", "appId", "tenantId", "appSecret", "verificationToken", "encryptKey"],
+      ["name", "provider", "appId", "tenantId", "appSecret", "wsEnabled", "autoJoinGroups", "verificationToken", "encryptKey"],
       githubFields,
     );
   }
   assert.equal(settingsSections.connections.fields.find((field) => field.key === "provider")?.default, "feishu");
+  assert.equal(settingsSections.connections.fields.find((field) => field.key === "autoJoinGroups")?.default, true);
 });
 
 test("GitHub form hides Lark credentials and keeps optional settings advanced", () => {
@@ -58,7 +59,7 @@ test("GitHub form hides Lark credentials and keeps optional settings advanced", 
   expectFields(
     new Set(fields.map((field) => field.key)),
     ["name", "provider", "owner", "repo", "repositoryId", "token", "webhookSecret"],
-    ["appId", "tenantId", "appSecret", "verificationToken", "encryptKey"],
+    ["appId", "tenantId", "appSecret", "autoJoinGroups", "verificationToken", "encryptKey"],
   );
   for (const key of ["baseUrl", "status", "senderLogin"])
     assert.equal(fields.find((field) => field.key === key)?.advanced, true, `${key} should be advanced`);

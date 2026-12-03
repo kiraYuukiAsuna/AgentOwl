@@ -518,6 +518,10 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 	} else if !active {
 		return s.staleSupportReply(ctx, Str(r, "id"))
 	}
+	facts, err := caseRequestFacts(ctx, s.DB, c)
+	if err != nil {
+		return err
+	}
 	ids := Strings(r, "evidence_ids")
 	applicabilityReason := ""
 	if len(ids) == 0 {
@@ -529,6 +533,7 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 		} else {
 			return err
 		}
+		searchQuery := strings.TrimSpace(Str(c, "title") + " " + Str(c, "description") + " " + caseGroupContextText(facts))
 		// Retrieval is restricted before any text reaches the model. A repository or
 		// document source must have a recent successful permission check.
 		candidates, err := many(ctx, s.DB, `SELECT to_jsonb(k) FROM knowledge k WHERE status='published' AND (valid_until IS NULL OR valid_until>now())
@@ -542,7 +547,7 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
  AND (s.data->>'kind'='manual' OR (s.data->>'kind'='lark' AND (s.data->'dependency_versions') ? (s.data->>'connector_id')) OR (s.data->>'kind'='repository' AND (s.data->'dependency_versions') ? (s.data->>'repository_id')))
  AND NOT EXISTS(SELECT 1 FROM jsonb_each_text(COALESCE(s.data->'dependency_versions','{}'::jsonb)) d LEFT JOIN configs dep ON dep.id::text=d.key
  WHERE dep.id IS NULL OR dep.version::text<>d.value OR (dep.kind='repositories' AND COALESCE(dep.data->>'enabled','false')<>'true') OR (dep.kind='connectors' AND (COALESCE(dep.data->>'enabled','true')<>'true' OR dep.data->>'status' IN ('disabled','revoked')))))))
- ORDER BY similarity(title||' '||left(body,4000),$3) DESC,updated_at DESC LIMIT 100`, external, Str(c, "channel_id"), boundedText(Str(c, "title")+" "+Str(c, "description"), 4000))
+ ORDER BY similarity(title||' '||left(body,4000),$3) DESC,updated_at DESC LIMIT 100`, external, Str(c, "channel_id"), boundedText(searchQuery, 4000))
 		if err != nil {
 			return err
 		}
@@ -574,10 +579,6 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 		}
 	}
 	images, imageMeta, err := s.supportCaseImages(ctx, c)
-	if err != nil {
-		return err
-	}
-	facts, err := caseRequestFacts(ctx, s.DB, c)
 	if err != nil {
 		return err
 	}
@@ -792,6 +793,8 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 		}
 		if Bool(ch, "private") {
 			action["private_channel"], action["external_id"], action["private_actor_id"] = true, Str(ch, "external_id"), Str(ch, "private_actor_id")
+		} else if Bool(ch, "auto_joined") && Bool(co, "auto_join_groups") {
+			action["auto_joined_channel"] = true
 		}
 		ap, e := s.createApproval(ctx, tx, Actor{ID: "system:model"}, "reply_send", "reply", Str(r, "id"), "发送回复："+Str(c, "title"), action)
 		if e != nil {
@@ -890,6 +893,14 @@ func (s *Service) syncSupportChannel(ctx context.Context, p Data) error {
 	if e != nil {
 		return e
 	}
+	resolvedChatName := ""
+	if larkSource, ok := adapter.(integration.LarkSource); ok && Bool(ch, "auto_joined") && Str(ch, "name") == "飞书群 "+Str(ch, "external_id") {
+		infoCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+		if info, err := larkSource.Client.ChatInfo(infoCtx, Str(ch, "external_id")); err == nil && info.Name != "" {
+			resolvedChatName = boundedText(info.Name, 200)
+		}
+		cancel()
+	}
 	repository := fallback(Str(co, "repository"), Str(co, "owner")+"/"+Str(co, "repo"))
 	if Str(co, "repository_id") != "" {
 		repo, _, err := s.config(ctx, s.DB, Str(co, "repository_id"), "repositories")
@@ -911,6 +922,14 @@ func (s *Service) syncSupportChannel(ctx context.Context, p Data) error {
 	page, err := adapter.ReadThread(ctx, integration.SourceRead{ChannelID: Str(ch, "external_id"), ThreadID: thread, Cursor: cursor, Repository: repository, Since: start, Until: end})
 	if err != nil {
 		_ = s.recordSourceSyncStatus(ctx, s.DB, Str(co, "id"), Str(ch, "id"), thread, time.Time{}, safeError(err))
+		if resolvedChatName != "" {
+			_, _ = s.DB.Exec(ctx, `UPDATE configs SET name=$2,data=jsonb_set(data,'{name}',to_jsonb($2::text)),updated_at=now() WHERE id=$1 AND kind='channels'`, Str(ch, "id"), resolvedChatName)
+		}
+		var apiErr *integration.APIError
+		if Bool(p, "auto_join") && (permanentJobError(err) || (errors.As(err, &apiErr) && apiErr.StatusCode == 200 && apiErr.Code != "")) {
+			_, _ = s.DB.Exec(ctx, `UPDATE configs SET data=jsonb_set(data,'{last_sync_error}',to_jsonb($2::text)),updated_at=now() WHERE id=$1 AND kind='channels'`, Str(ch, "id"), safeError(err))
+			return nil
+		}
 		return err
 	}
 	for _, ev := range page.Events {
@@ -968,6 +987,11 @@ func (s *Service) syncSupportChannel(ctx context.Context, p Data) error {
 			patch["last_synced_at"] = Str(p, "end_time")
 		}
 		if e = s.recordSourceSyncStatus(ctx, tx, Str(co, "id"), Str(ch, "id"), thread, end, ""); e != nil {
+			return e
+		}
+		if resolvedChatName != "" {
+			patch["name"] = resolvedChatName
+			_, e = tx.Exec(ctx, "UPDATE configs SET name=$2,data=data||$3::jsonb,updated_at=now() WHERE id=$1", Str(ch, "id"), resolvedChatName, JSON(patch))
 			return e
 		}
 		_, e = tx.Exec(ctx, "UPDATE configs SET data=data||$2::jsonb,updated_at=now() WHERE id=$1", Str(ch, "id"), JSON(patch))

@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"agentowl/backend/internal/integration"
@@ -56,6 +57,11 @@ func caseRequestFacts(ctx context.Context, q DB, c Data) (Data, error) {
 			return nil, e
 		}
 		facts["bot"] = connector
+		if groupMessages, e := caseGroupMessages(ctx, q, Str(c, "id"), c, m); e != nil {
+			return nil, e
+		} else if len(groupMessages) > 0 {
+			facts["recent_group_messages"] = groupMessages
+		}
 	} else {
 		p, e := one(ctx, q, "SELECT jsonb_build_object('principal_id',id,'name',name) FROM principals WHERE id::text=$1", Str(c, "created_by"))
 		if e != nil && !errors.Is(e, NotFound) {
@@ -64,6 +70,91 @@ func caseRequestFacts(ctx context.Context, q DB, c Data) (Data, error) {
 		facts["requester"] = p
 	}
 	return facts, nil
+}
+
+func caseGroupMessages(ctx context.Context, q DB, caseID string, c, first Data) ([]Data, error) {
+	channelID := Str(first, "channel_id")
+	if Bool(Object(c, "environment"), "p2p_chat") || channelID == "" || strings.HasPrefix(channelID, "private:") {
+		return nil, nil
+	}
+	connectorID := Str(first, "connector_id")
+	seen := map[string]bool{Str(first, "external_id"): true}
+	collected := []Data{}
+	next := fallback(Str(first, "parent_id"), Str(first, "root_id"))
+	for i := 0; i < 8 && next != "" && !seen[next]; i++ {
+		seen[next] = true
+		anc, err := one(ctx, q, "SELECT to_jsonb(m) FROM source_messages m WHERE connector_id=$1 AND channel_id=$2 AND external_id=$3", connectorID, channelID, next)
+		if errors.Is(err, NotFound) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		next = fallback(Str(anc, "parent_id"), Str(anc, "root_id"))
+		if Bool(anc, "deleted") || Str(anc, "case_id") == caseID || strings.TrimSpace(Str(anc, "content")) == "" {
+			continue
+		}
+		collected = append([]Data{anc}, collected...)
+	}
+	anchor := sourceTimeString(first)
+	if anchor != "" {
+		rows, err := many(ctx, q, `SELECT to_jsonb(m) FROM (
+			SELECT * FROM source_messages m
+			WHERE m.connector_id=$1 AND m.channel_id=$2 AND NOT m.deleted
+				AND (m.case_id IS NULL OR m.case_id::text<>$3)
+				AND COALESCE(m.occurred_at,m.created_at)<=$4::timestamptz
+				AND (($5<>'' AND m.thread_id=$5) OR COALESCE(m.occurred_at,m.created_at)>=$4::timestamptz-interval '24 hours')
+			ORDER BY ($5<>'' AND m.thread_id=$5) DESC, COALESCE(m.occurred_at,m.created_at) DESC, m.external_id DESC
+			LIMIT 20
+		) m ORDER BY COALESCE(m.occurred_at,m.created_at), m.external_id`, connectorID, channelID, caseID, anchor, Str(first, "thread_id"))
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			ext := Str(row, "external_id")
+			if seen[ext] || strings.TrimSpace(Str(row, "content")) == "" {
+				continue
+			}
+			seen[ext] = true
+			collected = append(collected, row)
+		}
+	}
+	out := make([]Data, 0, len(collected))
+	budget := 0
+	for _, row := range collected {
+		if len(out) >= 20 {
+			break
+		}
+		body := boundedText(Str(row, "content"), 1000)
+		if budget+len(body) > 6000 {
+			break
+		}
+		budget += len(body)
+		out = append(out, Data{
+			"message_id":  Str(row, "external_id"),
+			"actor_id":    Str(row, "actor_id"),
+			"bot":         Bool(row, "bot"),
+			"occurred_at": sourceTimeString(row),
+			"thread_id":   Str(row, "thread_id"),
+			"parent_id":   Str(row, "parent_id"),
+			"content":     body,
+		})
+	}
+	return out, nil
+}
+
+func caseGroupContextText(facts Data) string {
+	raw, ok := facts["recent_group_messages"].([]Data)
+	if !ok || len(raw) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if text := strings.TrimSpace(Str(item, "content")); text != "" {
+			parts = append(parts, text)
+		}
+	}
+	return strings.Join(parts, "\n")
 }
 
 // Source content and identity snapshots remain evidence, never execution authority.

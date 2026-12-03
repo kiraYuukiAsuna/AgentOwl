@@ -178,6 +178,11 @@ func (s *Service) IngestWebhook(ctx context.Context, provider, connectorID strin
 	if in.Ignored {
 		return Data{"ignored": true}, nil
 	}
+	if larkSource, ok := adapter.(integration.LarkSource); ok && Str(c, "bot_open_id") == "" && in.Event != nil && len(in.Event.MentionedUserIDs) > 0 {
+		if openID := s.ensureLarkBotOpenID(ctx, connectorID, larkSource.Client); openID != "" {
+			c["bot_open_id"] = openID
+		}
+	}
 	return s.ingestVerifiedEvent(ctx, provider, connectorID, c, secrets, in.Event, in.Card)
 }
 
@@ -248,7 +253,46 @@ func (s *Service) ingestVerifiedEvent(ctx context.Context, provider, connectorID
 	if provider == "github" && strings.HasPrefix(event.MessageID, "comment:") && Str(c, "sender_id") != "" && Str(c, "sender_id") == event.ActorID {
 		event.Bot = true
 	}
+	if event.Action == "bot_added" || event.Action == "bot_removed" {
+		var inserted string
+		e = tx.QueryRow(ctx, "INSERT INTO ingest_events(id,connector_id,event_id,kind,status,payload) VALUES($1,$2,$3,$4,'processed',$5) ON CONFLICT(connector_id,event_id) DO NOTHING RETURNING id", ID(), connectorID, event.ID, event.Kind, JSON(Data{"event": event})).Scan(&inserted)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return Data{"accepted": true, "duplicate": true}, nil
+		}
+		if e != nil {
+			return nil, e
+		}
+		if event.Action == "bot_added" {
+			if !Bool(current, "auto_join_groups") {
+				if e = tx.Commit(ctx); e != nil {
+					return nil, e
+				}
+				return Data{"ignored": true}, nil
+			}
+			ch, _, err := s.ensureAutoJoinedLarkChannel(ctx, tx, current, event.ChannelID, event.Text, true)
+			if err != nil && !errors.Is(err, NotFound) {
+				return nil, err
+			}
+			if e = tx.Commit(ctx); e != nil {
+				return nil, e
+			}
+			if errors.Is(err, NotFound) {
+				return Data{"ignored": true}, nil
+			}
+			return Data{"accepted": true, "id": inserted, "channel_id": Str(ch, "id"), "duplicate": false}, nil
+		}
+		if e = s.disableAutoJoinedLarkChannel(ctx, tx, connectorID, event.ChannelID); e != nil {
+			return nil, e
+		}
+		if e = tx.Commit(ctx); e != nil {
+			return nil, e
+		}
+		return Data{"accepted": true, "id": inserted, "duplicate": false}, nil
+	}
 	channel, e := s.eventChannel(ctx, tx, connectorID, *event)
+	if errors.Is(e, NotFound) && (provider == "feishu" || provider == "lark") && Bool(current, "auto_join_groups") && !event.Deleted && event.ChannelID != "" && event.ChatType != "p2p" {
+		channel, _, e = s.ensureAutoJoinedLarkChannel(ctx, tx, current, event.ChannelID, "", false)
+	}
 	if errors.Is(e, NotFound) {
 		return Data{"ignored": true}, nil
 	}

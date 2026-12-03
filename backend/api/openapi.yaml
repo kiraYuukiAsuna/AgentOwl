@@ -7627,6 +7627,11 @@
           "user_login_enabled": {
             "type": "boolean",
             "default": false
+          },
+          "auto_join_groups": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically register Feishu/Lark groups the bot joins, archive group messages as context, and reply to @ mentions."
           }
         },
         "additionalProperties": false,
@@ -7709,6 +7714,11 @@
           "repository_id": {
             "type": "string",
             "description": "Optional repository bound to this channel for read-only code retrieval during support Q&A."
+          },
+          "auto_joined": {
+            "type": "boolean",
+            "readOnly": true,
+            "description": "True when this channel was automatically registered when the bot joined a group."
           }
         },
         "additionalProperties": false,

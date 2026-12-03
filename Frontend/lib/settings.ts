@@ -188,6 +188,15 @@ export const settingsSections: Record<string, SettingSection> = {
       },
       { key: "wsEnabled", label: "启用长连接", kind: "boolean", default: false, visibleWhen: larkOnly, group: "事件接收" },
       {
+        key: "autoJoinGroups",
+        label: "自动接入所在群聊",
+        kind: "boolean",
+        default: true,
+        visibleWhen: larkOnly,
+        group: "事件接收",
+        hint: "将机器人拉入群聊后自动登记渠道、归档群消息上下文，并在被 @ 或回复时触发答疑。",
+      },
+      {
         key: "verificationToken",
         label: "Verification Token",
         kind: "password",

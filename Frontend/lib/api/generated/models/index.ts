@@ -493,6 +493,10 @@ export interface CaseList extends Parsable {
 }
 export interface Channel extends Parsable {
     /**
+     * True when this channel was automatically registered when the bot joined a group.
+     */
+    autoJoined?: boolean | null;
+    /**
      * The capabilities property
      */
     capabilities?: string[] | null;
@@ -627,6 +631,10 @@ export interface Connector extends Parsable {
      * The app_secret property
      */
     appSecret?: string | null;
+    /**
+     * Automatically register Feishu/Lark groups the bot joins, archive group messages as context, and reply to @ mentions.
+     */
+    autoJoinGroups?: boolean | null;
     /**
      * The base_url property
      */
@@ -2306,6 +2314,7 @@ export function deserializeIntoCaseList(caseList: Partial<CaseList> | undefined 
 // @ts-ignore
 export function deserializeIntoChannel(channel: Partial<Channel> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "auto_joined": n => { channel.autoJoined = n.getBooleanValue(); },
         "capabilities": n => { channel.capabilities = n.getCollectionOfPrimitiveValues<string>("string"); },
         "connector_id": n => { channel.connectorId = n.getStringValue(); },
         "created_at": n => { channel.createdAt = n.getStringValue(); },
@@ -2368,6 +2377,7 @@ export function deserializeIntoConnector(connector: Partial<Connector> | undefin
     return {
         "app_id": n => { connector.appId = n.getStringValue(); },
         "app_secret": n => { connector.appSecret = n.getStringValue(); },
+        "auto_join_groups": n => { connector.autoJoinGroups = n.getBooleanValue() ?? true; },
         "base_url": n => { connector.baseUrl = n.getStringValue(); },
         "capabilities": n => { connector.capabilities = n.getObjectValue<Capabilities>(createCapabilitiesFromDiscriminatorValue); },
         "capability_probes": n => { connector.capabilityProbes = n.getCollectionOfObjectValues<CapabilityProbe>(createCapabilityProbeFromDiscriminatorValue); },
@@ -5844,6 +5854,7 @@ export function serializeConnector(writer: SerializationWriter, connector: Parti
     if (!connector || isSerializingDerivedType) { return; }
     writer.writeStringValue("app_id", connector.appId);
     writer.writeStringValue("app_secret", connector.appSecret);
+    writer.writeBooleanValue("auto_join_groups", connector.autoJoinGroups ?? true);
     writer.writeStringValue("base_url", connector.baseUrl);
     writer.writeObjectValue<Capabilities>("capabilities", connector.capabilities, serializeCapabilities);
     writer.writeCollectionOfObjectValues<CapabilityProbe>("capability_probes", connector.capabilityProbes, serializeCapabilityProbe);

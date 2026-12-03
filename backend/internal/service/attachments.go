@@ -454,6 +454,13 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 			result["last_error"] = capabilityReadFailure(err)
 			break
 		}
+		if Bool(c, "auto_join_groups") {
+			s.discoverJoinedLarkGroups(ctx, id, cli)
+			channels, e = many(ctx, s.DB, "SELECT to_jsonb(c) FROM configs c WHERE kind='channels' AND data->>'connector_id'=$1 AND data->>'enabled'='true' ORDER BY id LIMIT 20", id)
+			if e != nil {
+				return nil, nil, e
+			}
+		}
 		for _, raw := range channels {
 			ch := configPublic(raw)
 			cid, external := Str(ch, "id"), Str(ch, "external_id")

@@ -191,7 +191,8 @@ func (l *LarkClient) ParseLongConnectionEvent(body []byte) (LarkInbound, error) 
 	}
 	var env larkEnvelope
 	if json.Unmarshal(body, &env) != nil || env.Schema != "2.0" || env.Header.AppID != l.config.AppID || env.Header.TenantKey != l.config.TenantKey ||
-		(env.Header.EventType != "im.message.receive_v1" && env.Header.EventType != "im.message.recalled_v1" && env.Header.EventType != "card.action.trigger") {
+		(env.Header.EventType != "im.message.receive_v1" && env.Header.EventType != "im.message.recalled_v1" && env.Header.EventType != "card.action.trigger" &&
+			env.Header.EventType != "im.chat.member.bot.added_v1" && env.Header.EventType != "im.chat.member.bot.deleted_v1") {
 		return LarkInbound{}, ErrInvalidWebhook
 	}
 	return l.parseEventEnvelope(env)
@@ -300,6 +301,27 @@ func (l *LarkClient) parseEventEnvelope(env larkEnvelope) (LarkInbound, error) {
 			return LarkInbound{}, ErrInvalidWebhook
 		}
 		return LarkInbound{Event: &Event{ID: env.Header.EventID, Kind: env.Header.EventType, AppID: env.Header.AppID, TenantID: env.Header.TenantKey, ChannelID: payload.ChatID, MessageID: payload.MessageID, SourceRevision: payload.RecallTime, OccurredAt: platformTime(payload.RecallTime), Deleted: true}}, nil
+	}
+	if env.Header.EventType == "im.chat.member.bot.added_v1" || env.Header.EventType == "im.chat.member.bot.deleted_v1" {
+		var payload struct {
+			ChatID     string `json:"chat_id"`
+			Name       string `json:"name"`
+			OperatorID struct {
+				OpenID string `json:"open_id"`
+			} `json:"operator_id"`
+		}
+		if json.Unmarshal(env.Event, &payload) != nil || payload.ChatID == "" {
+			return LarkInbound{}, ErrInvalidWebhook
+		}
+		occurred := platformTime(env.Header.CreateTime)
+		if occurred.IsZero() {
+			occurred = l.config.Clock().UTC()
+		}
+		action := "bot_added"
+		if env.Header.EventType == "im.chat.member.bot.deleted_v1" {
+			action = "bot_removed"
+		}
+		return LarkInbound{Event: &Event{ID: env.Header.EventID, Kind: env.Header.EventType, Action: action, AppID: env.Header.AppID, TenantID: env.Header.TenantKey, ChannelID: payload.ChatID, ChatType: "group", ActorID: payload.OperatorID.OpenID, SourceRevision: env.Header.CreateTime, OccurredAt: occurred, Text: Redact(strings.TrimSpace(payload.Name)), Bot: true}}, nil
 	}
 	return LarkInbound{Ignored: true}, nil
 }
@@ -749,4 +771,54 @@ func (l *LarkClient) FetchResource(ctx context.Context, messageID, fileKey, kind
 		}
 	}
 	return data, err
+}
+
+type LarkChat struct {
+	ChatID string `json:"chat_id"`
+	Name   string `json:"name"`
+}
+
+func (l *LarkClient) ChatInfo(ctx context.Context, chatID string) (LarkChat, error) {
+	if chatID == "" {
+		return LarkChat{}, ErrInvalidInput
+	}
+	var out struct {
+		Name string `json:"name"`
+	}
+	err := l.api(ctx, http.MethodGet, "/open-apis/im/v1/chats/"+url.PathEscape(chatID), nil, nil, &out)
+	return LarkChat{ChatID: chatID, Name: strings.TrimSpace(out.Name)}, err
+}
+
+func (l *LarkClient) JoinedChats(ctx context.Context) ([]LarkChat, error) {
+	chats := []LarkChat{}
+	pageToken := ""
+	seen := map[string]bool{}
+	for page := 0; page < 20; page++ {
+		q := url.Values{"page_size": {"100"}}
+		if pageToken != "" {
+			q.Set("page_token", pageToken)
+		}
+		var out struct {
+			Items []struct {
+				ChatID string `json:"chat_id"`
+				Name   string `json:"name"`
+			} `json:"items"`
+			HasMore   bool   `json:"has_more"`
+			PageToken string `json:"page_token"`
+		}
+		if err := l.api(ctx, http.MethodGet, "/open-apis/im/v1/chats", q, nil, &out); err != nil {
+			return chats, err
+		}
+		for _, item := range out.Items {
+			if id := strings.TrimSpace(item.ChatID); id != "" {
+				chats = append(chats, LarkChat{ChatID: id, Name: strings.TrimSpace(item.Name)})
+			}
+		}
+		if !out.HasMore || out.PageToken == "" || seen[out.PageToken] {
+			return chats, nil
+		}
+		seen[out.PageToken] = true
+		pageToken = out.PageToken
+	}
+	return chats, nil
 }

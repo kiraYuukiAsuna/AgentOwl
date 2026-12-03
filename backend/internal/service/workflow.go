@@ -177,7 +177,7 @@ func (s *Service) evaluatePolicy(ctx context.Context, q DB, kind string, action 
 	if chosen == nil {
 		return "manual", Data{}, nil
 	}
-	if kind == "reply_send" && !Bool(action, "private_channel") {
+	if kind == "reply_send" && !Bool(action, "private_channel") && !Bool(action, "auto_joined_channel") {
 		observed, err := s.SendCapabilityObserved(ctx, q, Str(action, "channel_id"))
 		if err != nil {
 			return "", nil, err

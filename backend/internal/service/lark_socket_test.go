@@ -223,6 +223,7 @@ func TestLarkSocketRecallUpdatesCase(t *testing.T) {
 		}
 	}
 	msg := supportMessage("om_recall", "auth failed", time.Now())
+	Object(msg, "message")["mentions"] = []Data{{"id": Data{"open_id": "ou_bot"}}}
 	receive := JSON(Data{"schema": "2.0", "header": Data{"event_id": "socket-msg", "event_type": "im.message.receive_v1", "app_id": "cli_test", "tenant_key": "tenant_test", "create_time": fmt.Sprint(time.Now().UnixMilli())}, "event": msg})
 	if code := send(receive); code != 200 {
 		t.Fatalf("receive acknowledgment: %d", code)
