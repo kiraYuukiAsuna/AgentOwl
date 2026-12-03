@@ -19,6 +19,7 @@ x-backend: &backend
     options: {max-size: "10m", max-file: "3"}
 
 x-config: &config
+  GODEBUG: ${GODEBUG:-tlsmlkem=0}
   DATABASE_URL_FILE: /run/secrets/database_url
   ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
   DATA_DIR: /data
