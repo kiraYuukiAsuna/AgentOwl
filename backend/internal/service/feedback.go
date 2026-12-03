@@ -169,7 +169,7 @@ func (s *Service) applyFeedback(ctx context.Context, tx pgx.Tx, c Data, actor, a
 }
 
 // validateFeedbackContext has no role bypass. It proves that the clicked answer
-// still belongs to this exact channel, source revision and current case version.
+// still belongs to this exact channel, latest message/reply, and an active case.
 func (s *Service) validateFeedbackContext(ctx context.Context, tx pgx.Tx, op, ch Data, provider, connectorID string) (Data, error) {
 	request, binding := Object(op, "request"), Object(Object(op, "request"), "feedback_context")
 	if Str(op, "kind") != "reply_send" || Str(op, "status") != "succeeded" || len(binding) == 0 || Str(binding, "provider") != provider || Str(binding, "connector_id") != connectorID || Str(binding, "channel_id") != Str(ch, "id") || Str(Object(op, "target"), "channel_id") != Str(ch, "id") || Num(binding, "channel_version") != Num(ch, "version") || Str(binding, "external_id") != Str(ch, "external_id") {
@@ -187,8 +187,11 @@ func (s *Service) validateFeedbackContext(ctx context.Context, tx pgx.Tx, op, ch
 	if len(caseChannel) == 0 {
 		caseChannel = Data{"id": Str(c, "channel_id")}
 	}
-	if Str(c, "id") != Str(request, "case_id") || Str(caseChannel, "id") != Str(ch, "id") || Num(c, "version") != Num(binding, "case_version") {
-		return nil, Conflict
+	if Str(c, "id") != Str(request, "case_id") || Str(caseChannel, "id") != Str(ch, "id") || Str(c, "canonical_case_id") != Str(c, "id") {
+		return nil, Fail(409, "feedback_stale", "该问题状态已变更，无需重复操作此卡片")
+	}
+	if contains([]string{"closed", "resolved", "waiting_fix", "awaiting_release"}, Str(c, "status")) {
+		return nil, Fail(409, "feedback_stale", "该问题已处理或已关闭，无需重复操作此卡片")
 	}
 	r, e := locked(ctx, tx, "replies", Str(binding, "reply_id"))
 	if e != nil {
@@ -202,7 +205,7 @@ func (s *Service) validateFeedbackContext(ctx context.Context, tx pgx.Tx, op, ch
 		return nil, e
 	}
 	if latest != Str(r, "id") {
-		return nil, Conflict
+		return nil, Fail(409, "feedback_stale", "已有更新的回复，请在最新回复上反馈")
 	}
 	if source := Str(binding, "source_row_id"); source != "" {
 		m, e := one(ctx, tx, "SELECT to_jsonb(m) FROM source_messages m WHERE id=$1", source)
@@ -210,7 +213,19 @@ func (s *Service) validateFeedbackContext(ctx context.Context, tx pgx.Tx, op, ch
 			return nil, Forbidden
 		}
 		if Bool(m, "deleted") || Str(m, "case_id") != Str(c, "id") || Str(m, "channel_id") != Str(ch, "id") || Str(m, "connector_id") != connectorID || Str(m, "external_id") != Str(binding, "source_message_id") || Num(m, "version") != Num(binding, "source_version") || Str(m, "source_revision") != Str(binding, "source_revision") || Str(Object(c, "environment"), "last_message_id") != Str(binding, "source_message_id") {
-			return nil, Conflict
+			return nil, Fail(409, "feedback_stale", "该会话已有新消息，无需操作旧卡片")
+		}
+		var pendingNewer bool
+		if e = tx.QueryRow(ctx, `SELECT EXISTS(
+			SELECT 1 FROM ingest_events
+			WHERE connector_id=$1 AND status<>'processed'
+			  AND COALESCE((payload->'event'->>'bot')::boolean,false)=false
+			  AND (payload->'event'->>'external_id'=$2 OR payload->'event'->>'message_id'=$2 OR payload->'event'->>'root_id'=$2 OR payload->'event'->>'parent_id'=$2 OR ($3<>'' AND payload->'event'->>'thread_id'=$3))
+		)`, connectorID, Str(binding, "source_message_id"), Str(m, "thread_id")).Scan(&pendingNewer); e != nil {
+			return nil, e
+		}
+		if pendingNewer {
+			return nil, Fail(409, "feedback_stale", "该会话已有新消息，无需操作旧卡片")
 		}
 	} else {
 		return nil, Forbidden

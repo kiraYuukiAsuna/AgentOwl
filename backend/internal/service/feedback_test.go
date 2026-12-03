@@ -236,7 +236,7 @@ func TestReplySendDoesNotMentionPrivateOrGitHub(t *testing.T) {
 }
 
 func TestFeedbackLarkRejectsForgedStaleAndUnrelatedActors(t *testing.T) {
-	for _, name := range []string{"nonce", "remote_message", "channel", "nonparticipant", "case_injection", "approval_action", "source_recalled", "source_edited", "case_changed", "new_message", "new_reply"} {
+	for _, name := range []string{"nonce", "remote_message", "channel", "nonparticipant", "case_injection", "approval_action", "source_recalled", "source_edited", "case_closed", "new_message", "new_reply"} {
 		t.Run(name, func(t *testing.T) {
 			f := newFeedbackFixture(t, "feishu")
 			op := f.send(t)
@@ -263,8 +263,8 @@ func TestFeedbackLarkRejectsForgedStaleAndUnrelatedActors(t *testing.T) {
 				if _, e := f.s.DB.Exec(ctx, "UPDATE source_messages SET source_revision='revision-2',version=version+1 WHERE id=$1", f.source); e != nil {
 					t.Fatal(e)
 				}
-			case "case_changed":
-				if _, e := f.s.DB.Exec(ctx, "UPDATE cases SET version=version+1 WHERE id=$1", Str(f.c, "id")); e != nil {
+			case "case_closed":
+				if _, e := f.s.DB.Exec(ctx, "UPDATE cases SET status='closed',version=version+1 WHERE id=$1", Str(f.c, "id")); e != nil {
 					t.Fatal(e)
 				}
 			case "new_message":
@@ -286,6 +286,25 @@ func TestFeedbackLarkRejectsForgedStaleAndUnrelatedActors(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("benign_metadata_update_still_allows_card_feedback", func(t *testing.T) {
+		f := newFeedbackFixture(t, "feishu")
+		op := f.send(t)
+		ctx := context.Background()
+		// Simulate Oncall assignment / title update incrementing cases.version after card was sent.
+		if _, e := f.s.DB.Exec(ctx, "UPDATE cases SET title='总结后的新标题',assignee_id=$2,version=version+2 WHERE id=$1", Str(f.c, "id"), f.actor.ID); e != nil {
+			t.Fatal(e)
+		}
+		event := feedbackCardEvent(op, "resolved")
+		h, b := supportSigned(t, "ok-after-metadata-edit", "card.action.trigger", event)
+		if _, e := f.s.IngestCardAction(ctx, "feishu", f.connector, h, b); e != nil {
+			t.Fatalf("feedback rejected after benign metadata update: %v", e)
+		}
+		c, e := locked(ctx, f.s.DB, "cases", Str(f.c, "id"))
+		if e != nil || Str(c, "status") != "resolved" {
+			t.Fatalf("expected resolved case, got %#v (%v)", c, e)
+		}
+	})
 }
 
 func githubFeedbackSigned(t *testing.T, op Data, choice string, actor, number int64) (http.Header, []byte) {
