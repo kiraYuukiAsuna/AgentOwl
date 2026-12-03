@@ -727,19 +727,8 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 		}
 		body := boundedText(integration.Redact(answer.Text, redactions...), 16000)
 		// Citation links are rendered by trusted code; model-generated URLs are not
-		// treated as evidence. Public knowledge must itself have been reviewed.
-		if len(used) > 0 {
-			body += "\n\n参考："
-			for i, k := range used {
-				if i > 0 {
-					body += "；"
-				}
-				body += Str(k, "title")
-				if u := Str(k, "source_url"); safeReferenceURL(u) {
-					body += " " + u
-				}
-			}
-		}
+		// treated as evidence. Knowledge document links are kept internal for audit/approval
+		// and omitted from user-facing message bodies; only code/PR references are appended.
 		if len(codeUsed) > 0 {
 			body += "\n\n代码参考："
 			for i, code := range codeUsed {
