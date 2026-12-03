@@ -7631,7 +7631,7 @@
           "auto_join_groups": {
             "type": "boolean",
             "default": true,
-            "description": "Automatically register Feishu/Lark groups the bot joins, archive group messages as context, and reply to @ mentions."
+            "description": "Automatically register Feishu/Lark groups the bot joins and reply to @ mentions."
           }
         },
         "additionalProperties": false,
@@ -7699,7 +7699,7 @@
             "minimum": 0,
             "maximum": 1440,
             "default": 0,
-            "description": "Polling interval in minutes; 0 disables polling. GitHub starts at the current time; Feishu/Lark resumes the last manual sync or imports accessible history, then syncs incrementally."
+            "description": "Polling interval in minutes for GitHub Issue channels; 0 disables polling."
           },
           "last_polled_at": {
             "type": "string",

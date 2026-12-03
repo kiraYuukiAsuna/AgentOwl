@@ -25,45 +25,13 @@ type AttachmentReader interface {
 }
 type SourceCapabilities struct{ Threads, Attachments, Reactions, WriteIdempotency bool }
 
-func (s LarkSource) Describe() SourceCapabilities   { return SourceCapabilities{true, true, true, true} }
+func (s LarkSource) Describe() SourceCapabilities   { return SourceCapabilities{false, true, true, true} }
 func (s GitHubSource) Describe() SourceCapabilities { return SourceCapabilities{Threads: true} }
 func (s LarkSource) ReadAttachment(ctx context.Context, message string, ref Attachment) ([]byte, error) {
 	return s.Client.FetchResource(ctx, message, ref.Key, ref.Type)
 }
-func (s LarkSource) ReadThread(ctx context.Context, r SourceRead) (SourcePage, error) {
-	kind, id := "chat", r.ChannelID
-	if r.ThreadID != "" {
-		kind, id = "thread", r.ThreadID
-		r.Since, r.Until = time.Time{}, time.Time{}
-	}
-	p, err := s.Client.History(ctx, HistoryRequest{ContainerType: kind, ContainerID: id, PageToken: r.Cursor, StartTime: r.Since, EndTime: r.Until, PageSize: 50})
-	if err != nil {
-		return SourcePage{}, err
-	}
-	out := SourcePage{}
-	for _, m := range p.Items {
-		ev, err := m.Event()
-		if err != nil {
-			return out, err
-		}
-		if ev.ChannelID == "" {
-			ev.ChannelID = r.ChannelID
-		}
-		if ev.ChannelID != r.ChannelID {
-			return out, ErrInvalidInput
-		}
-		out.Events = append(out.Events, ev)
-		if kind == "chat" && ev.ThreadID != "" {
-			out.Threads = append(out.Threads, ev.ThreadID)
-		}
-	}
-	if p.HasMore {
-		if p.PageToken == "" || p.PageToken == r.Cursor {
-			return out, ErrInvalidInput
-		}
-		out.NextCursor = p.PageToken
-	}
-	return out, nil
+func (s LarkSource) ReadThread(context.Context, SourceRead) (SourcePage, error) {
+	return SourcePage{}, ErrUnsupportedOperation
 }
 func (s GitHubSource) ReadThread(ctx context.Context, r SourceRead) (SourcePage, error) {
 	page := 1

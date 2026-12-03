@@ -156,46 +156,28 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 			return nil, e
 		}
 		provider := Str(connector, "provider")
-		if interval > 0 && (!contains([]string{"github", "feishu", "lark"}, provider) || provider == "github" && strings.HasPrefix(Str(old, "external_id"), "pull:")) {
-			return nil, Fail(422, "validation", "定时同步支持飞书群、Lark 群和 GitHub Issue 渠道")
+		if interval > 0 && (provider != "github" || strings.HasPrefix(Str(old, "external_id"), "pull:")) {
+			return nil, Fail(422, "validation", "定时同步仅支持 GitHub Issue 渠道")
 		}
 		old["poll_interval_minutes"] = interval
 		if interval > 0 && Bool(old, "enabled") && (Num(previous, "poll_interval_minutes") == 0 || !Bool(previous, "enabled") || Str(previous, "connector_id") != Str(old, "connector_id") || Str(previous, "external_id") != Str(old, "external_id")) {
 			now := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339Nano)
-			if provider == "github" {
-				owner, repo := Str(connector, "owner"), Str(connector, "repo")
-				if rid := Str(connector, "repository_id"); rid != "" {
-					r, _, err := s.config(ctx, tx, rid, "repositories")
-					if err != nil {
-						return nil, err
-					}
-					if !Bool(r, "enabled") {
-						return nil, Fail(409, "repository_disabled", "仓库未启用")
-					}
-					owner, repo = Str(r, "owner"), Str(r, "repo")
+			owner, repo := Str(connector, "owner"), Str(connector, "repo")
+			if rid := Str(connector, "repository_id"); rid != "" {
+				r, _, err := s.config(ctx, tx, rid, "repositories")
+				if err != nil {
+					return nil, err
 				}
-				if !githubName.MatchString(owner) || !githubName.MatchString(repo) {
-					return nil, Fail(422, "validation", "请先正确配置 GitHub 仓库")
+				if !Bool(r, "enabled") {
+					return nil, Fail(409, "repository_disabled", "仓库未启用")
 				}
-				old["poll_started_at"], old["poll_cursor"] = now, now
-				old["poll_repository"] = owner + "/" + repo
-			} else {
-				cursor := ""
-				if Str(previous, "connector_id") == Str(old, "connector_id") && Str(previous, "external_id") == Str(old, "external_id") {
-					// Manual history can record its root watermark before topic jobs
-					// finish. Do not trust it while any history job is unfinished.
-					var incomplete bool
-					if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM jobs WHERE kind='sync_channel' AND payload->>'channel_id'=$1 AND status IN ('pending','running','failed'))`, id).Scan(&incomplete); err != nil {
-						return nil, err
-					}
-					if !incomplete {
-						cursor = Str(previous, "last_synced_at")
-					}
-				}
-				old["poll_cursor"] = cursor
-				old["poll_source"] = larkPollSource(connector, old)
-				old["poll_started_at"] = now
+				owner, repo = Str(r, "owner"), Str(r, "repo")
 			}
+			if !githubName.MatchString(owner) || !githubName.MatchString(repo) {
+				return nil, Fail(422, "validation", "请先正确配置 GitHub 仓库")
+			}
+			old["poll_started_at"], old["poll_cursor"] = now, now
+			old["poll_repository"] = owner + "/" + repo
 			for _, field := range []string{"poll_last_attempt_at", "last_polled_at", "poll_last_error", "poll_batch_id", "poll_batch_end", "poll_batch_version", "poll_connector_version"} {
 				delete(old, field)
 			}

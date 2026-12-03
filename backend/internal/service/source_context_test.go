@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-func TestArchiveStoresUntargetedGroupMessagesWithoutCase(t *testing.T) {
+func TestMentionModeIgnoresUntargetedGroupMessages(t *testing.T) {
 	s, _ := testService(t)
 	ctx := context.Background()
 	connector, channel := supportLarkFixture(t, s)
@@ -19,21 +19,18 @@ func TestArchiveStoresUntargetedGroupMessagesWithoutCase(t *testing.T) {
 	}
 	h, b := supportSigned(t, "untargeted", "im.message.receive_v1", supportMessage("om_background", "background chatter", time.Now()))
 	result, err := s.IngestWebhook(ctx, "feishu", connector, h, b)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !Bool(result, "ignored") {
+		t.Fatalf("expected untargeted message ignored in mentions mode: %v %v", result, err)
 	}
-	if err = s.ProcessSupportJob(ctx, "ingest_event", Data{"event_id": Str(result, "id")}); err != nil {
-		t.Fatal(err)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE external_id='om_background' AND case_id IS NULL AND content='background chatter'"); n != 1 {
-		t.Fatalf("background message not archived without case: %d", n)
+	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE external_id='om_background'"); n != 0 {
+		t.Fatalf("untargeted message was archived: %d", n)
 	}
 	if n := supportCount(t, s, "SELECT count(*) FROM cases"); n != 0 {
 		t.Fatalf("background message created case: %d", n)
 	}
 }
 
-func TestMentionModeRequiresBotMentionButKeepsThreadAssociation(t *testing.T) {
+func TestMentionModeRequiresBotMentionAndContinuesOpenThread(t *testing.T) {
 	s, _ := testService(t)
 	ctx := context.Background()
 	connector, channel := supportLarkFixture(t, s)
@@ -45,17 +42,11 @@ func TestMentionModeRequiresBotMentionButKeepsThreadAssociation(t *testing.T) {
 	Object(root, "message")["mentions"] = []Data{{"id": Data{"open_id": "ou_someone_else"}}}
 	h, b := supportSigned(t, "root-no-bot", "im.message.receive_v1", root)
 	result, err := s.IngestWebhook(ctx, "feishu", connector, h, b)
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !Bool(result, "ignored") {
+		t.Fatalf("expected unmentioned root ignored: %v %v", result, err)
 	}
-	if err = s.ProcessSupportJob(ctx, "ingest_event", Data{"event_id": Str(result, "id")}); err != nil {
-		t.Fatal(err)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE external_id='om_thread_root' AND case_id IS NULL"); n != 1 {
-		t.Fatal("unmentioned root not archived independently", n)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM cases"); n != 0 {
-		t.Fatal("unmentioned root created case", n)
+	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE external_id='om_thread_root'"); n != 0 {
+		t.Fatal("unmentioned root should not be archived", n)
 	}
 	follow := supportMessage("om_thread_follow", "follow mentions bot", time.Now())
 	Object(follow, "message")["root_id"] = "om_thread_root"
@@ -73,9 +64,6 @@ func TestMentionModeRequiresBotMentionButKeepsThreadAssociation(t *testing.T) {
 	var caseID string
 	if err = s.DB.QueryRow(ctx, "SELECT case_id FROM source_messages WHERE external_id='om_thread_follow'").Scan(&caseID); err != nil || caseID == "" {
 		t.Fatal("mentioned followup did not create case", caseID, err)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE external_id='om_thread_root' AND case_id IS NULL"); n != 1 {
-		t.Fatal("archived root was incorrectly adopted into case", n)
 	}
 }
 

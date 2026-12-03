@@ -38,6 +38,7 @@ func attachmentFixture(t *testing.T, resource http.HandlerFunc) (*Service, Actor
 	msg := supportMessage("om_attachment", "", time.Now().Add(-time.Minute))
 	Object(msg, "message")["message_type"] = "file"
 	Object(msg, "message")["content"] = string(JSON(Data{"file_key": "file_test", "file_name": "auth.log"}))
+	Object(msg, "message")["mentions"] = []Data{{"id": Data{"open_id": "ou_bot"}}}
 	h, b := supportSigned(t, ID(), "im.message.receive_v1", msg)
 	result, e := s.IngestWebhook(context.Background(), "feishu", co, h, b)
 	if e != nil {
@@ -76,7 +77,7 @@ func TestAttachmentReadProvenanceAndBounds(t *testing.T) {
 	if e != nil || Num(current, "version") != 1 || Str(Object(Object(current, "capabilities"), "attachment_read"), "status") != "observed" || !contains(Strings(Object(Object(current, "capabilities"), "attachment_read"), "channel_ids"), ch) {
 		t.Fatalf("observation: %v %v", current, e)
 	}
-	if entry := Object(Object(current, "capabilities"), "receive_messages"); Str(entry, "status") != "observed" || len(Strings(entry, "channel_ids")) != 1 || Strings(entry, "channel_ids")[0] != ch {
+	if entry := Object(Object(current, "capabilities"), "receive_mentions"); Str(entry, "status") != "observed" || len(Strings(entry, "channel_ids")) != 1 || Strings(entry, "channel_ids")[0] != ch {
 		t.Fatalf("signed receipt scope: %v", entry)
 	}
 	_, e = s.ReadCaseAttachment(ctx, a, Str(c, "id"), 0, 0)
@@ -200,13 +201,11 @@ func TestCapabilityReadProbesAreScopedAndNeverSend(t *testing.T) {
 		switch r.URL.Path {
 		case "/open-apis/bot/v3/info":
 			_ = json.NewEncoder(w).Encode(Data{"code": 0, "bot": Data{"open_id": "ou_bot", "activate_status": 2}})
-		case "/open-apis/im/v1/messages":
-			if r.URL.Query().Get("container_id") == "oc_denied" {
-				w.WriteHeader(403)
-				_, _ = w.Write([]byte(`{"code":99991672}`))
-				return
-			}
-			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"items": []Data{{"chat_id": "oc_test", "thread_id": "omt_test", "message_id": "om_sample"}}, "has_more": false}})
+		case "/open-apis/im/v1/chats/oc_test":
+			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"name": "测试群"}})
+		case "/open-apis/im/v1/chats/oc_denied":
+			w.WriteHeader(403)
+			_, _ = w.Write([]byte(`{"code":99991672}`))
 		default:
 			t.Errorf("unexpected probe %s", r.URL.Path)
 			w.WriteHeader(404)
@@ -229,16 +228,19 @@ func TestCapabilityReadProbesAreScopedAndNeverSend(t *testing.T) {
 	if len(matrix) != len(capabilityKeys) || Num(c, "version") != 1 {
 		t.Fatalf("matrix/config: %v", c)
 	}
-	for _, key := range []string{"send", "card_callback", "receive_messages", "receive_mentions", "attachment_read"} {
+	for _, key := range []string{"send", "card_callback", "receive_mentions", "attachment_read"} {
 		if Str(Object(matrix, key), "status") != "unverified" {
 			t.Fatalf("unproven %s claimed: %v", key, matrix[key])
 		}
 	}
-	for _, key := range []string{"history_read", "thread_read"} {
-		entry := Object(matrix, key)
-		if Str(entry, "status") != "verified" || !contains(Strings(entry, "channel_ids"), ch) || contains(Strings(entry, "channel_ids"), denied) {
-			t.Fatalf("scope %s: %v", key, entry)
+	for _, key := range []string{"repository_read", "receive_messages", "history_read", "thread_read"} {
+		if Str(Object(matrix, key), "status") != "unavailable" {
+			t.Fatalf("expected %s unavailable on Feishu: %v", key, matrix[key])
 		}
+	}
+	botEntry := Object(matrix, "bot_identity")
+	if Str(botEntry, "status") != "verified" || !contains(Strings(botEntry, "channel_ids"), ch) || contains(Strings(botEntry, "channel_ids"), denied) {
+		t.Fatalf("scope bot_identity: %v", botEntry)
 	}
 	if e = s.verifySupportConnector(ctx, Data{"connector_id": co}); e != nil || tokens.Load() != 1 {
 		t.Fatalf("metadata observation discarded token cache: tokens=%d err=%v", tokens.Load(), e)

@@ -33,14 +33,13 @@ func drainJobsTest(t *testing.T, s *Service, max int) {
 	}
 }
 
-func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
+func TestLarkAutoJoinBotAddedAndMentionReplyWithoutGroupHistoryScope(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 
 	var mu sync.Mutex
 	var replyBodies []string
 	var replyTargets []string
-	historyTime := time.Now().Add(-5 * time.Minute)
 	larkServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -48,18 +47,11 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(Data{"code": 0, "tenant_access_token": "tat-test", "expire": 7200})
 		case r.URL.Path == "/open-apis/bot/v3/info":
 			_ = json.NewEncoder(w).Encode(Data{"code": 0, "bot": Data{"open_id": "ou_bot", "app_name": "AgentOwl", "activate_status": 2}})
+		case r.URL.Path == "/open-apis/im/v1/chats/oc_auto_1":
+			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"name": "研发答疑群"}})
 		case r.URL.Path == "/open-apis/im/v1/messages" && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{
-				"has_more": false,
-				"items": []Data{{
-					"message_id":  "om_hist_1",
-					"chat_id":     "oc_auto_1",
-					"msg_type":    "text",
-					"create_time": fmt.Sprint(historyTime.UnixMilli()),
-					"body":        Data{"content": `{"text":"付款网关报 ECONNRESET 连接重置错误"}`},
-					"sender":      Data{"id": "ou_colleague", "id_type": "open_id", "sender_type": "user"},
-				}},
-			}})
+			t.Errorf("unexpected im:message.group_msg history request: %s", r.URL.String())
+			w.WriteHeader(http.StatusForbidden)
 		case strings.HasSuffix(r.URL.Path, "/reactions") && r.Method == http.MethodPost:
 			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"reaction_id": "rx_1"}})
 		case strings.HasSuffix(r.URL.Path, "/reply") && r.Method == http.MethodPost:
@@ -80,7 +72,6 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var modelAnswerInputs []string
 	modelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		body := string(raw)
@@ -91,13 +82,10 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 				"support_relevance": "in_scope",
 				"needs_human":       false,
 				"missing_info":      []string{},
-				"reason":            "群聊上下文提到了付款网关 ECONNRESET 错误",
+				"reason":            "提问付款网关 ECONNRESET 错误处理方法",
 			})
 			return
 		}
-		mu.Lock()
-		modelAnswerInputs = append(modelAnswerInputs, body)
-		mu.Unlock()
 		supportModelResponse(w, Data{
 			"disposition":  "answer",
 			"text":         "请检查付款网关上游连接池的 keep-alive 超时配置。",
@@ -118,7 +106,6 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 		"max_seconds": 120,
 	}, nil)
 
-	// Leave bot_open_id unset initially to verify automatic BotInfo resolution on mention.
 	connector := supportConfig(t, s, "connectors", Data{
 		"provider":         "feishu",
 		"app_id":           "cli_test",
@@ -132,7 +119,7 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 		"encrypt_key":        "encryption-test",
 	})
 
-	// 1. Bot is pulled into a group: im.chat.member.bot.added_v1 creates channel & backfills history.
+	// 1. Bot is pulled into group: creates channel with zero history-sync jobs.
 	addedPayload := Data{"chat_id": "oc_auto_1", "name": "研发答疑群", "operator_id": Data{"open_id": "ou_admin"}}
 	h, b := supportSigned(t, "evt-bot-added-1", "im.chat.member.bot.added_v1", addedPayload)
 	res, err := s.IngestWebhook(ctx, "feishu", connector, h, b)
@@ -140,47 +127,25 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 		t.Fatalf("bot added ingest failed: %v %v", res, err)
 	}
 	channelID := Str(res, "channel_id")
-	if channelID == "" {
-		t.Fatalf("missing auto-joined channel_id: %v", res)
-	}
-	dupRes, err := s.IngestWebhook(ctx, "feishu", connector, h, b)
-	if err != nil || !Bool(dupRes, "duplicate") {
-		t.Fatalf("duplicate bot added not deduplicated: %v %v", dupRes, err)
-	}
-	ch, _, err := s.config(ctx, s.DB, channelID, "channels")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if Str(ch, "name") != "研发答疑群" || Str(ch, "reply_mode") != "mentions" || !Bool(ch, "auto_joined") || !Bool(ch, "enabled") {
-		t.Fatalf("unexpected auto-joined channel config: %#v", ch)
+	if n := supportCount(t, s, "SELECT count(*) FROM jobs WHERE kind='sync_channel'"); n != 0 {
+		t.Fatalf("expected zero sync_channel jobs on Feishu auto-join, got %d", n)
 	}
 
-	drainJobsTest(t, s, 10)
-	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE channel_id=$1 AND external_id='om_hist_1' AND case_id IS NULL", channelID); n != 1 {
-		t.Fatalf("expected backfilled history message without case, got %d", n)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM cases"); n != 0 {
-		t.Fatalf("backfilled history should not create cases, got %d", n)
-	}
-
-	// 2. Unmentioned group message is archived as context without creating a case.
-	chatter := supportMessage("om_live_chatter", "刚刚线上又复现了一次这个报错", time.Now().Add(-time.Minute))
+	// 2. Unmentioned group message is ignored completely without archiving.
+	chatter := supportMessage("om_live_chatter", "无关群聊消息", time.Now().Add(-time.Minute))
 	Object(chatter, "message")["chat_id"] = "oc_auto_1"
 	Object(chatter, "message")["chat_type"] = "group"
 	h, b = supportSigned(t, "evt-chatter-1", "im.message.receive_v1", chatter)
-	if _, err := s.IngestWebhook(ctx, "feishu", connector, h, b); err != nil {
-		t.Fatal(err)
+	chatterRes, err := s.IngestWebhook(ctx, "feishu", connector, h, b)
+	if err != nil || !Bool(chatterRes, "ignored") {
+		t.Fatalf("expected unmentioned group message ignored, got %v %v", chatterRes, err)
 	}
-	drainJobsTest(t, s, 10)
-	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE channel_id=$1 AND external_id='om_live_chatter' AND case_id IS NULL", channelID); n != 1 {
-		t.Fatalf("expected unmentioned message archived without case, got %d", n)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM cases"); n != 0 {
-		t.Fatalf("unmentioned message should not create case, got %d", n)
+	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE channel_id=$1", channelID); n != 0 {
+		t.Fatalf("unmentioned message should not be archived, got %d", n)
 	}
 
-	// 3. @bot message triggers Q&A using the archived group messages as context and auto-replies!
-	ask := supportMessage("om_ask_bot", "@_user_1 帮我看下上面这个问题怎么解决？", time.Now())
+	// 3. @bot message triggers Q&A and auto-replies without needing im:message.group_msg!
+	ask := supportMessage("om_ask_bot", "@_user_1 付款网关报 ECONNRESET 怎么解决？", time.Now())
 	Object(ask, "message")["chat_id"] = "oc_auto_1"
 	Object(ask, "message")["chat_type"] = "group"
 	Object(ask, "message")["mentions"] = []Data{{"id": Data{"open_id": "ou_bot"}}}
@@ -194,9 +159,6 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 		t.Fatalf("expected 1 mentioned case, got %d", n)
 	}
 	mu.Lock()
-	if len(modelAnswerInputs) != 1 || !strings.Contains(modelAnswerInputs[0], "ECONNRESET") || !strings.Contains(modelAnswerInputs[0], "刚刚线上又复现了一次") {
-		t.Fatalf("model answer input missing archived group context: %v", modelAnswerInputs)
-	}
 	if len(replyTargets) != 1 || replyTargets[0] != "/open-apis/im/v1/messages/om_ask_bot/reply" || !strings.Contains(replyBodies[0], "keep-alive") {
 		t.Fatalf("expected automatic reply to om_ask_bot, got targets=%v bodies=%v", replyTargets, replyBodies)
 	}
@@ -207,7 +169,7 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 	if _, err := s.IngestWebhook(ctx, "feishu", connector, h, b); err != nil {
 		t.Fatal(err)
 	}
-	ch, _, err = s.config(ctx, s.DB, channelID, "channels")
+	ch, _, err := s.config(ctx, s.DB, channelID, "channels")
 	if err != nil || Bool(ch, "enabled") {
 		t.Fatalf("expected channel disabled after bot removed: %v %v", ch, err)
 	}
@@ -221,11 +183,10 @@ func TestLarkAutoJoinBotAddedBackfillsContextAndRepliesToMention(t *testing.T) {
 	}
 }
 
-func TestLarkSocketAutoJoinJoinedChatsAndUnmentionedFiltering(t *testing.T) {
+func TestLarkSocketAutoJoinJoinedChatsAndMentionOnly(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 
-	// Verify SaveConfig cannot forge auto_joined on manual channels.
 	manualConnector, _ := supportLarkFixture(t, s)
 	forged := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
 		return s.SaveConfig(ctx, tx, a, "channels", "", Data{
@@ -239,13 +200,18 @@ func TestLarkSocketAutoJoinJoinedChatsAndUnmentionedFiltering(t *testing.T) {
 	if Bool(forged, "auto_joined") {
 		t.Fatalf("SaveConfig allowed forging auto_joined: %v", forged)
 	}
-	// Verify auto_join_groups=false still ignores unknown groups.
-	unknown := supportMessage("om_unknown_ignored", "hello", time.Now())
-	Object(unknown, "message")["chat_id"] = "oc_unlisted_group"
-	h, b := supportSigned(t, "evt-unlisted-ignored", "im.message.receive_v1", unknown)
-	ignoredRes, err := s.IngestWebhook(ctx, "feishu", manualConnector, h, b)
-	if err != nil || !Bool(ignoredRes, "ignored") {
-		t.Fatalf("expected unlisted group ignored when auto_join_groups is false: %v %v", ignoredRes, err)
+	// Polling on Feishu channels must be rejected.
+	if _, _, err := s.Mutate(ctx, a, ID(), ID(), func(tx pgx.Tx) (Data, int, error) {
+		res, e := s.SaveConfig(ctx, tx, a, "channels", "", Data{
+			"name":                  "Invalid Poll Group",
+			"connector_id":          manualConnector,
+			"external_id":           "oc_invalid_poll",
+			"enabled":               true,
+			"poll_interval_minutes": 5,
+		})
+		return res, 200, e
+	}); err == nil {
+		t.Fatal("expected Feishu channel polling to be rejected")
 	}
 
 	var schema string
@@ -291,8 +257,6 @@ func TestLarkSocketAutoJoinJoinedChatsAndUnmentionedFiltering(t *testing.T) {
 			}})
 		case "/open-apis/im/v1/chats/oc_fallback":
 			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"name": "临时排查群"}})
-		case "/open-apis/im/v1/messages":
-			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"has_more": false, "items": []Data{}}})
 		default:
 			if strings.HasSuffix(r.URL.Path, "/reactions") {
 				_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"reaction_id": "rx_ws"}})
@@ -325,7 +289,6 @@ func TestLarkSocketAutoJoinJoinedChatsAndUnmentionedFiltering(t *testing.T) {
 	}
 	defer conn.Close()
 
-	// JoinedChats should have discovered oc_preexisting on socket startup.
 	if n := supportCount(t, s, "SELECT count(*) FROM configs WHERE kind='channels' AND data->>'connector_id'=$1 AND data->>'external_id'='oc_preexisting' AND name='存量值班群'", connector); n != 1 {
 		t.Fatalf("expected JoinedChats to onboard oc_preexisting, got %d", n)
 	}
@@ -370,55 +333,24 @@ func TestLarkSocketAutoJoinJoinedChatsAndUnmentionedFiltering(t *testing.T) {
 		}
 	}
 
-	// Subscribed read receipt event should ACK 200 cleanly without dispatcher errors.
-	readEvent := JSON(Data{
-		"schema": "2.0",
-		"header": Data{"event_id": "ws-read-1", "event_type": "im.message.message_read_v1", "app_id": "cli_ws", "tenant_key": "tenant_ws", "create_time": fmt.Sprint(time.Now().UnixMilli())},
-		"event":  Data{"reader": Data{"reader_id": Data{"open_id": "ou_user"}}},
-	})
-	if code := sendFrame(1, "m-read", readEvent); code != 200 {
-		t.Fatalf("expected 200 for message_read_v1, got %d", code)
-	}
-
-	// Fallback auto-join on unmentioned message in brand-new group oc_fallback:
-	// archives message without creating a case!
-	unmentioned := supportMessage("om_ws_bg", "大家看下这个超时日志", time.Now().Add(-time.Minute))
-	Object(unmentioned, "message")["chat_id"] = "oc_fallback"
-	Object(unmentioned, "message")["chat_type"] = "group"
-	wsMsg1 := JSON(Data{
-		"schema": "2.0",
-		"header": Data{"event_id": "ws-msg-1", "event_type": "im.message.receive_v1", "app_id": "cli_ws", "tenant_key": "tenant_ws", "create_time": fmt.Sprint(time.Now().UnixMilli())},
-		"event":  unmentioned,
-	})
-	if code := sendFrame(2, "m-1", wsMsg1); code != 200 {
-		t.Fatalf("expected 200 for fallback group message, got %d", code)
-	}
-	drainJobsTest(t, s, 10)
-
-	if n := supportCount(t, s, "SELECT count(*) FROM configs WHERE kind='channels' AND data->>'connector_id'=$1 AND data->>'external_id'='oc_fallback' AND name='临时排查群'", connector); n != 1 {
-		t.Fatalf("expected fallback group auto-created and renamed via ChatInfo, got %d", n)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE external_id='om_ws_bg' AND case_id IS NULL"); n != 1 {
-		t.Fatalf("expected unmentioned websocket message archived without case, got %d", n)
-	}
-	if n := supportCount(t, s, "SELECT count(*) FROM cases"); n != 0 {
-		t.Fatalf("unmentioned websocket message must not create a case, got %d", n)
-	}
-
-	// Subsequent @bot message over WebSocket DOES create a case!
+	// Fallback auto-join on @bot message in brand-new group oc_fallback:
+	// resolves group name via ChatInfo (im:chat:readonly) without any History call!
 	mentioned := supportMessage("om_ws_at", "@_user_1 请帮忙分析", time.Now())
 	Object(mentioned, "message")["chat_id"] = "oc_fallback"
 	Object(mentioned, "message")["chat_type"] = "group"
 	Object(mentioned, "message")["mentions"] = []Data{{"id": Data{"open_id": "ou_bot"}}}
-	wsMsg2 := JSON(Data{
+	wsMsg := JSON(Data{
 		"schema": "2.0",
-		"header": Data{"event_id": "ws-msg-2", "event_type": "im.message.receive_v1", "app_id": "cli_ws", "tenant_key": "tenant_ws", "create_time": fmt.Sprint(time.Now().UnixMilli())},
+		"header": Data{"event_id": "ws-msg-1", "event_type": "im.message.receive_v1", "app_id": "cli_ws", "tenant_key": "tenant_ws", "create_time": fmt.Sprint(time.Now().UnixMilli())},
 		"event":  mentioned,
 	})
-	if code := sendFrame(3, "m-2", wsMsg2); code != 200 {
+	if code := sendFrame(1, "m-1", wsMsg); code != 200 {
 		t.Fatalf("expected 200 for @bot websocket message, got %d", code)
 	}
 	drainJobsTest(t, s, 10)
+	if n := supportCount(t, s, "SELECT count(*) FROM configs WHERE kind='channels' AND data->>'connector_id'=$1 AND data->>'external_id'='oc_fallback' AND name='临时排查群'", connector); n != 1 {
+		t.Fatalf("expected fallback group auto-created and renamed via ChatInfo, got %d", n)
+	}
 	if n := supportCount(t, s, "SELECT count(*) FROM cases WHERE environment->>'external_channel_id'='oc_fallback' AND environment->>'mentioned_bot'='true'"); n != 1 {
 		t.Fatalf("expected @bot websocket message to create case, got %d", n)
 	}

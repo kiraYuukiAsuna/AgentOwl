@@ -183,7 +183,13 @@ func (s *Service) IngestWebhook(ctx context.Context, provider, connectorID strin
 			c["bot_open_id"] = openID
 		}
 	}
-	return s.ingestVerifiedEvent(ctx, provider, connectorID, c, secrets, in.Event, in.Card)
+	res, err := s.ingestVerifiedEvent(ctx, provider, connectorID, c, secrets, in.Event, in.Card)
+	if err == nil {
+		if larkSource, ok := adapter.(integration.LarkSource); ok && in.Event != nil && Str(res, "auto_joined_channel_id") != "" {
+			s.refreshLarkChannelName(ctx, Str(res, "auto_joined_channel_id"), in.Event.ChannelID, larkSource.Client)
+		}
+	}
+	return res, err
 }
 
 func (s *Service) IngestCardAction(ctx context.Context, provider, connectorID string, headers http.Header, body []byte) (Data, error) {
@@ -289,15 +295,39 @@ func (s *Service) ingestVerifiedEvent(ctx context.Context, provider, connectorID
 		}
 		return Data{"accepted": true, "id": inserted, "duplicate": false}, nil
 	}
+	autoJoinedChannelID := ""
 	channel, e := s.eventChannel(ctx, tx, connectorID, *event)
 	if errors.Is(e, NotFound) && (provider == "feishu" || provider == "lark") && Bool(current, "auto_join_groups") && !event.Deleted && event.ChannelID != "" && event.ChatType != "p2p" {
-		channel, _, e = s.ensureAutoJoinedLarkChannel(ctx, tx, current, event.ChannelID, "", false)
+		var created bool
+		channel, created, e = s.ensureAutoJoinedLarkChannel(ctx, tx, current, event.ChannelID, "", false)
+		if e == nil && created && Str(channel, "name") == "飞书群 "+event.ChannelID {
+			autoJoinedChannelID = Str(channel, "id")
+		}
 	}
 	if errors.Is(e, NotFound) {
 		return Data{"ignored": true}, nil
 	}
 	if e != nil {
 		return nil, e
+	}
+	if (provider == "feishu" || provider == "lark") && !Bool(channel, "private") && event.ChatType != "p2p" && !event.Deleted && !event.Bot && Str(channel, "reply_mode") == "mentions" {
+		mentioned := Str(current, "bot_open_id") != "" && contains(event.MentionedUserIDs, Str(current, "bot_open_id"))
+		if !mentioned {
+			var openCase bool
+			thread := sourceThread(*event)
+			if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_messages m JOIN cases c ON c.id=m.case_id WHERE m.connector_id=$1 AND m.channel_id=$2 AND m.case_id IS NOT NULL AND c.status NOT IN ('resolved','closed') AND (($3<>'' AND m.thread_id=$3) OR ($4<>'' AND (m.external_id=$4 OR m.root_id=$4)) OR ($5<>'' AND (m.external_id=$5 OR m.parent_id=$5))))`, connectorID, Str(channel, "id"), thread, event.RootID, event.ParentID).Scan(&openCase); e != nil {
+				return nil, e
+			}
+			if !openCase {
+				if autoJoinedChannelID != "" {
+					if e = tx.Commit(ctx); e != nil {
+						return nil, e
+					}
+					return Data{"ignored": true, "auto_joined_channel_id": autoJoinedChannelID}, nil
+				}
+				return Data{"ignored": true}, nil
+			}
+		}
 	}
 	if provider == "github" {
 		result, handled, err := s.ingestGitHubFeedback(ctx, tx, connectorID, channel, *event)
@@ -315,7 +345,11 @@ func (s *Service) ingestVerifiedEvent(ctx context.Context, provider, connectorID
 	if e = tx.Commit(ctx); e != nil {
 		return nil, e
 	}
-	return Data{"accepted": true, "id": id, "duplicate": duplicate}, nil
+	out := Data{"accepted": true, "id": id, "duplicate": duplicate}
+	if autoJoinedChannelID != "" {
+		out["auto_joined_channel_id"] = autoJoinedChannelID
+	}
+	return out, nil
 }
 
 func (s *Service) eventChannel(ctx context.Context, q DB, connectorID string, event integration.Event) (Data, error) {
@@ -430,7 +464,7 @@ func (s *Service) persistEvent(ctx context.Context, tx pgx.Tx, connectorID strin
 		}
 		if !Bool(channel, "private") {
 			capability := ""
-			if event.Repository != "" || len(event.MentionedUserIDs) == 0 && event.ParentID == "" {
+			if Str(co, "provider") == "github" && (event.Repository != "" || len(event.MentionedUserIDs) == 0 && event.ParentID == "") {
 				capability = "receive_messages"
 			}
 			if Str(co, "bot_open_id") != "" && contains(event.MentionedUserIDs, Str(co, "bot_open_id")) {
@@ -591,6 +625,13 @@ func (s *Service) ScheduleResource(ctx context.Context, tx pgx.Tx, a Actor, reso
 	case "connectors":
 		kind, key = "verify_connector", "connector_id"
 	case "channels":
+		co, _, err := s.config(ctx, tx, Str(m, "connector_id"), "connectors")
+		if err != nil {
+			return nil, err
+		}
+		if Str(co, "provider") != "github" {
+			return nil, Fail(422, "unsupported", "飞书 / Lark 群渠道仅通过事件推送接收 @ 消息，不支持拉取历史消息")
+		}
 		kind, key = "sync_channel", "channel_id"
 	case "knowledge-sources":
 		kind, key = "sync_source", "source_id"

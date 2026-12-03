@@ -194,7 +194,7 @@ export const settingsSections: Record<string, SettingSection> = {
         default: true,
         visibleWhen: larkOnly,
         group: "事件接收",
-        hint: "将机器人拉入群聊后自动登记渠道、归档群消息上下文，并在被 @ 或回复时触发答疑。",
+        hint: "将机器人拉入群聊后自动登记渠道，在群内被 @ 时触发答疑。",
       },
       {
         key: "verificationToken",
@@ -661,11 +661,8 @@ export function settingFields(
     }) ?? true)
     .filter((field) => section !== "channels" || field.key !== "kind")
     .filter((field) => section !== "policies" || policyFieldVisible(field.key, values))
-    .filter((field) => section !== "channels" || field.key !== "pollIntervalMinutes" || ["github", "feishu", "lark"].includes(provider ?? ""))
+    .filter((field) => section !== "channels" || field.key !== "pollIntervalMinutes" || provider === "github")
     .map((field) => {
-      if (section === "channels" && field.key === "pollIntervalMinutes" && (provider === "feishu" || provider === "lark")) {
-        return { ...field, hint: "填 0 关闭；首次开启会拉取历史消息，拉取内容不会自动触发回复。" };
-      }
       if (section === "channels" && field.key === "externalId") {
         if (provider === "github") return {
           ...field,
@@ -773,6 +770,7 @@ export function settingPayload(
     if (!provider || !platformNames[provider]) throw new Error("请选择有效的平台账号");
     body.kind = provider === "github" ? "issue" : "chat";
     if (provider === "github" && body.replyMode === "mentions") throw new Error("GitHub 渠道请使用草稿、按审批规则回复或人工处理");
+    if (provider !== "github") body.pollIntervalMinutes = 0;
     if (Number(body.pollIntervalMinutes ?? 0) > 1440) throw new Error("同步间隔不能超过 1440 分钟");
     if (provider === "github" && Number(body.pollIntervalMinutes ?? 0) > 0 && String(body.externalId).startsWith("pull:")) throw new Error("PR 渠道暂不支持定时同步");
   }

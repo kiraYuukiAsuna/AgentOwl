@@ -332,7 +332,7 @@ test("multiline repository inputs trim entries and discard blank lines from text
   }
 });
 
-test("polling interval is configurable for GitHub and Feishu channels", () => {
+test("polling interval is configurable only for GitHub Issue channels", () => {
   const base = { name: "test", connectorId: "github-1", externalId: "team/repo", pollIntervalMinutes: "5" };
   assert.ok(fieldKeys("channels", base).has("pollIntervalMinutes"));
   assert.equal(settingPayload("channels", base, connectors).pollIntervalMinutes, 5);
@@ -340,8 +340,8 @@ test("polling interval is configurable for GitHub and Feishu channels", () => {
   assert.throws(() => settingPayload("channels", { ...base, pollIntervalMinutes: "1441" }, connectors));
   assert.throws(() => settingPayload("channels", { ...base, pollIntervalMinutes: "1.5" }, connectors));
   assert.throws(() => settingPayload("channels", { ...base, externalId: "pull:2" }, connectors));
-  assert.ok(fieldKeys("channels", { ...base, connectorId: "feishu-1" }).has("pollIntervalMinutes"));
-  assert.equal(settingPayload("channels", { ...base, connectorId: "feishu-1", externalId: "oc_test" }, connectors).pollIntervalMinutes, 5);
+  assert.ok(!fieldKeys("channels", { ...base, connectorId: "feishu-1" }).has("pollIntervalMinutes"));
+  assert.equal(settingPayload("channels", { ...base, connectorId: "feishu-1", externalId: "oc_test" }, connectors).pollIntervalMinutes, 0);
 });
 
 test("long connection is configurable only for Feishu and Lark accounts", () => {

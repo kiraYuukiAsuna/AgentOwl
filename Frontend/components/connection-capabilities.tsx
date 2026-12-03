@@ -3,15 +3,14 @@ import { Definition, Status, Time } from "@/components/common";
 import type { Connector } from "@/lib/api/generated/models";
 
 const capabilities = [
-  ["botIdentity", "bot_identity", "机器人身份"],
-  ["repositoryRead", "repository_read", "读取仓库"],
-  ["receiveMentions", "receive_mentions", "接收 @ 机器人的消息"],
-  ["receiveMessages", "receive_messages", "接收未 @ 机器人的消息"],
-  ["historyRead", "history_read", "读取历史消息"],
-  ["threadRead", "thread_read", "读取话题消息"],
-  ["attachmentRead", "attachment_read", "读取附件"],
-  ["send", "send", "发送和回复消息"],
-  ["cardCallback", "card_callback", "接收卡片操作"],
+  ["botIdentity", "bot_identity", "机器人身份", ["feishu", "lark"]],
+  ["repositoryRead", "repository_read", "读取仓库", ["github"]],
+  ["receiveMentions", "receive_mentions", "接收 @ 机器人的消息", ["feishu", "lark"]],
+  ["receiveMessages", "receive_messages", "接收 Issue 与评论事件", ["github"]],
+  ["historyRead", "history_read", "读取历史记录", ["github"]],
+  ["attachmentRead", "attachment_read", "读取附件", ["feishu", "lark"]],
+  ["send", "send", "发送和回复消息", ["feishu", "lark", "github"]],
+  ["cardCallback", "card_callback", "接收卡片操作", ["feishu", "lark"]],
 ] as const;
 
 export function ConnectionCapabilities({
@@ -23,6 +22,10 @@ export function ConnectionCapabilities({
 }) {
   const matrix = record.capabilities ?? {};
   const probes = record.capabilityProbes ?? [];
+  const provider = String(record.provider ?? "");
+  const visibleCapabilities = capabilities.filter(([, , , providers]) =>
+    !provider || (providers as readonly string[]).includes(provider),
+  );
   return (
     <div className="space-y-5">
       <div>
@@ -41,7 +44,7 @@ export function ConnectionCapabilities({
         ) : null}
       </div>
       <div className="divide-y divide-border rounded-xl border border-border px-4">
-        {capabilities.map(([key, , title]) => {
+        {visibleCapabilities.map(([key, , title]) => {
           const entry = matrix[key];
           const ids = entry?.channelIds ?? [];
           return (

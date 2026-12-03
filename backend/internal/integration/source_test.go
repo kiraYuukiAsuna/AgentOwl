@@ -46,11 +46,17 @@ func TestSourceAdapterReadAndUnknownWrite(t *testing.T) {
 				source = GitHubSource{c}
 			}
 			page, e := source.ReadThread(context.Background(), SourceRead{ChannelID: "chat-1", Repository: "owner/repo"})
-			if e != nil {
-				t.Fatal(e)
-			}
-			if len(page.Events) != 1 || page.Events[0].MessageID == "" || page.Events[0].SourceRevision == "" || page.Events[0].Text == "" || page.NextCursor != "" {
-				t.Fatal(page)
+			if provider == "lark" {
+				if !errors.Is(e, ErrUnsupportedOperation) {
+					t.Fatalf("expected Lark ReadThread unsupported, got %v", e)
+				}
+			} else {
+				if e != nil {
+					t.Fatal(e)
+				}
+				if len(page.Events) != 1 || page.Events[0].MessageID == "" || page.Events[0].SourceRevision == "" || page.Events[0].Text == "" || page.NextCursor != "" {
+					t.Fatal(page)
+				}
 			}
 			_, e = source.Send(context.Background(), SourceWrite{OperationID: "operation-1", ChannelID: "chat-1", Issue: 2, Body: "response"})
 			var api *APIError

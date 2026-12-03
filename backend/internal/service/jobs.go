@@ -55,9 +55,6 @@ func (s *Service) RunWorker(ctx context.Context) error {
 				if e := s.MaintainSupport(ctx); e != nil {
 					slog.Warn("support scan failed")
 				}
-				if e := s.scheduleLarkPolls(ctx); e != nil {
-					slog.Warn("飞书定时同步扫描失败")
-				}
 				if e := s.schedulePRPolls(ctx); e != nil {
 					slog.Warn("PR polling scan failed")
 				}

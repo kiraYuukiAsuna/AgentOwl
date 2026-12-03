@@ -15,7 +15,6 @@ const (
 	executionSettingsLock int64 = 728690107
 	larkSocketLockSeed    int64 = 728690108
 	prPollLock            int64 = 728690109
-	larkPollLock          int64 = 728690110
 	githubPollLock        int64 = 728690111
 )
 

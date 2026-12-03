@@ -150,8 +150,12 @@ func (s *Service) runLarkSocket(ctx context.Context, id string) {
 		}
 		bounded, stop := context.WithTimeout(eventCtx, 2500*time.Millisecond)
 		defer stop()
-		if _, e = s.ingestVerifiedEvent(bounded, Str(c, "provider"), id, c, secrets, incoming.Event, nil); e != nil {
+		res, e := s.ingestVerifiedEvent(bounded, Str(c, "provider"), id, c, secrets, incoming.Event, nil)
+		if e != nil {
 			return errors.New(label + " persistence failed")
+		}
+		if Str(res, "auto_joined_channel_id") != "" {
+			s.refreshLarkChannelName(eventCtx, Str(res, "auto_joined_channel_id"), incoming.Event.ChannelID, cli)
 		}
 		return nil
 	}

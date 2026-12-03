@@ -549,7 +549,7 @@ export interface Channel extends Parsable {
      */
     name?: string | null;
     /**
-     * Polling interval in minutes; 0 disables polling. GitHub starts at the current time; Feishu/Lark resumes the last manual sync or imports accessible history, then syncs incrementally.
+     * Polling interval in minutes for GitHub Issue channels; 0 disables polling.
      */
     pollIntervalMinutes?: number | null;
     /**
@@ -632,7 +632,7 @@ export interface Connector extends Parsable {
      */
     appSecret?: string | null;
     /**
-     * Automatically register Feishu/Lark groups the bot joins, archive group messages as context, and reply to @ mentions.
+     * Automatically register Feishu/Lark groups the bot joins and reply to @ mentions.
      */
     autoJoinGroups?: boolean | null;
     /**

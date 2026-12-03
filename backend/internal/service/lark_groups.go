@@ -113,9 +113,6 @@ func (s *Service) ensureAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, co
 		if err := audit(ctx, tx, Actor{ID: actorID}, "auto_rejoin_channel", "channels", id, Str(updated, "name")); err != nil {
 			return nil, false, err
 		}
-		if err := enqueue(ctx, tx, "sync_channel", "sync:auto-join:"+id+":"+ID(), Data{"channel_id": id, "version": version, "auto_join": true}, 0); err != nil {
-			return nil, false, err
-		}
 		reloaded, err := one(ctx, tx, "SELECT to_jsonb(c) FROM configs c WHERE id=$1", id)
 		if err != nil {
 			return nil, false, err
@@ -147,14 +144,25 @@ func (s *Service) ensureAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, co
 	if err := audit(ctx, tx, Actor{ID: actorID}, "auto_join_channel", "channels", id, name); err != nil {
 		return nil, false, err
 	}
-	if err := enqueue(ctx, tx, "sync_channel", "sync:auto-join:"+id+":"+ID(), Data{"channel_id": id, "version": 1, "auto_join": true}, 0); err != nil {
-		return nil, false, err
-	}
 	reloaded, err := one(ctx, tx, "SELECT to_jsonb(c) FROM configs c WHERE id=$1", id)
 	if err != nil {
 		return nil, false, err
 	}
 	return configPublic(reloaded), true, nil
+}
+
+func (s *Service) refreshLarkChannelName(ctx context.Context, channelID, chatID string, cli *integration.LarkClient) {
+	if channelID == "" || chatID == "" || cli == nil {
+		return
+	}
+	infoCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	info, err := cli.ChatInfo(infoCtx, chatID)
+	cancel()
+	if err != nil || strings.TrimSpace(info.Name) == "" {
+		return
+	}
+	name := boundedText(strings.TrimSpace(info.Name), 200)
+	_, _ = s.DB.Exec(ctx, `UPDATE configs SET name=$2,data=jsonb_set(data,'{name}',to_jsonb($2::text)),updated_at=now() WHERE id=$1 AND kind='channels' AND name=$3`, channelID, name, "飞书群 "+chatID)
 }
 
 func (s *Service) disableAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, connectorID, chatID string) error {

@@ -495,7 +495,7 @@ function SettingsSection({ section }: { section: string }) {
                       }
                       if (key === "pollIntervalMinutes") {
                         const provider = connectors?.items?.find((item) => item.id === r.connectorId)?.provider ?? "";
-                        if (!["github", "feishu", "lark"].includes(provider)) return "—";
+                        if (provider !== "github") return "—";
                         return Number(r[key] ?? 0) > 0 ? `每 ${r[key]} 分钟` : "关闭";
                       }
                       if (key.endsWith("At")) {
@@ -573,7 +573,7 @@ function SettingsSection({ section }: { section: string }) {
                                 检查结果
                               </Button>
                             )}
-                            {config.action && admin && (
+                            {config.action && admin && (section !== "channels" || connectors?.items?.find((item) => item.id === r.connectorId)?.provider === "github") && (
                               <Button
                                 variant="ghost"
                                 size="sm"

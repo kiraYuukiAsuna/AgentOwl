@@ -438,7 +438,9 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 	}
 	switch Str(c, "provider") {
 	case "feishu", "lark":
-		unavailable("repository_read", "飞书 / Lark 接入不支持读取 GitHub 仓库，请另外配置 GitHub 接入")
+		for _, key := range []string{"repository_read", "receive_messages", "history_read", "thread_read"} {
+			unavailable(key, "飞书 / Lark 接入仅处理 @ 机器人与私聊消息，不读取仓库或全量群历史")
+		}
 		cli, _, err := s.supportLark(ctx, s.DB, id)
 		if err == nil {
 			var info integration.BotInfo
@@ -461,52 +463,31 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 				return nil, nil, e
 			}
 		}
+		verifiedChannels := []string{}
 		for _, raw := range channels {
 			ch := configPublic(raw)
 			cid, external := Str(ch, "id"), Str(ch, "external_id")
 			snapshots[cid] = Num(ch, "version")
 			probeCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
-			page, err := cli.History(probeCtx, integration.HistoryRequest{ContainerType: "chat", ContainerID: external, PageSize: 10})
-			if err == nil {
-				for _, message := range page.Items {
-					if message.ChatID != "" && message.ChatID != external {
-						err = integration.ErrInvalidInput
-						break
-					}
-				}
-			}
+			info, err := cli.ChatInfo(probeCtx, external)
+			cancel()
+			now := time.Now().UTC()
 			if err != nil {
-				recordCapabilityProbe(matrix, &probes, "history_read", cid, external, "unavailable", capabilityReadFailure(err))
-				cancel()
+				probes = append(probes, Data{"capability": "bot_identity", "channel_id": cid, "external_id": external, "status": "unavailable", "reason": capabilityReadFailure(err), "checked_at": now})
 				continue
 			}
-			recordCapabilityProbe(matrix, &probes, "history_read", cid, external, "verified", "已读取此群的一页历史消息，话题消息需另行检查")
-			thread := ""
-			for _, message := range page.Items {
-				if message.ThreadID != "" {
-					thread = message.ThreadID
-					break
-				}
+			if strings.TrimSpace(info.Name) != "" && Str(ch, "name") == "飞书群 "+external {
+				name := boundedText(strings.TrimSpace(info.Name), 200)
+				_, _ = s.DB.Exec(ctx, `UPDATE configs SET name=$2,data=jsonb_set(data,'{name}',to_jsonb($2::text)),updated_at=now() WHERE id=$1 AND kind='channels' AND name=$3`, cid, name, "飞书群 "+external)
 			}
-			if thread == "" {
-				recordCapabilityProbe(matrix, &probes, "thread_read", cid, external, "unverified", "本次读取的历史消息中没有话题 ID，暂时无法检查话题读取权限")
-			} else {
-				topic, err := cli.History(probeCtx, integration.HistoryRequest{ContainerType: "thread", ContainerID: thread, PageSize: 1})
-				if err == nil {
-					for _, message := range topic.Items {
-						if message.ChatID != "" && message.ChatID != external {
-							err = integration.ErrInvalidInput
-							break
-						}
-					}
-				}
-				if err != nil {
-					recordCapabilityProbe(matrix, &probes, "thread_read", cid, thread, "unavailable", capabilityReadFailure(err))
-				} else {
-					recordCapabilityProbe(matrix, &probes, "thread_read", cid, thread, "verified", "已读取此话题的一页消息，其他话题尚未检查")
-				}
-			}
-			cancel()
+			verifiedChannels = append(verifiedChannels, cid)
+			probes = append(probes, Data{"capability": "bot_identity", "channel_id": cid, "external_id": external, "status": "verified", "reason": "已确认机器人在群内，可正常接收 @ 消息", "checked_at": now})
+		}
+		if len(verifiedChannels) > 0 {
+			sort.Strings(verifiedChannels)
+			entry := Object(matrix, "bot_identity")
+			entry["channel_ids"] = verifiedChannels
+			matrix["bot_identity"] = entry
 		}
 	case "github":
 		for _, key := range []string{"bot_identity", "receive_mentions", "thread_read", "attachment_read", "card_callback"} {
@@ -565,7 +546,7 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 		result["last_error"] = "不支持此平台，请检查接入配置中的平台选择"
 	}
 	result["capability_probes"] = probes
-	if len(channels) == 20 {
+	if len(channels) == 20 && Str(c, "provider") == "github" {
 		entry := Object(matrix, "history_read")
 		entry["reason"] = Str(entry, "reason") + "；每次最多检查 20 个已配置且启用的渠道，未列出结果的渠道尚未确认"
 	}
