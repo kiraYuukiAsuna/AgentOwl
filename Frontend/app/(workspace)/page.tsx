@@ -27,6 +27,7 @@ import {
 import { activityAction, caseEventCategory } from "@/lib/activity-labels";
 import { CaseTable } from "@/components/case-table";
 import { ActivityMarker, activityDotClass } from "@/components/activity-marker";
+import { markdownToPlainText } from "@/lib/markdown";
 export default function DashboardPage() {
   const { data: me } = useMe();
   const { data, error, isLoading, mutate } = useSWR(
@@ -158,7 +159,7 @@ export default function DashboardPage() {
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">
-                        {t.title || t.goal}
+                        {t.title || markdownToPlainText(t.goal)}
                       </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {label(t.stage)} · 版本 {t.revision ?? 1}

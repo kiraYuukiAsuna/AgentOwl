@@ -37,6 +37,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea, Field, Select } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { ArtifactLinks } from "@/components/artifact-links";
+import { Markdown } from "@/components/markdown";
+import { markdownToPlainText } from "@/lib/markdown";
 import { cn, shortId, objectData } from "@/lib/utils";
 const stages = ["plan", "edit", "test", "review", "publish_pr", "track"];
 export default function TaskDetailPage() {
@@ -71,7 +73,7 @@ export default function TaskDetailPage() {
       <PageHeader
         back="/development"
         eyebrow={`开发任务 ${shortId(task.id)}`}
-        title={task.title || task.goal || "开发任务"}
+        title={task.title || markdownToPlainText(task.goal) || "开发任务"}
         description={`版本 ${task.revision ?? 1} · ${task.status === "completed" ? "已完成" : `当前阶段：${label(task.stage)}`}`}
         action={
           canWrite &&
@@ -154,62 +156,79 @@ export default function TaskDetailPage() {
                 <h3 className="mb-2 text-xs font-medium text-muted-foreground">
                   预期结果
                 </h3>
-                <p className="prose-body">{task.goal}</p>
+                <Markdown content={task.goal} empty="暂无预期结果" />
               </div>
               <div>
                 <h3 className="mb-2 text-xs font-medium text-muted-foreground">
                   验收条件
                 </h3>
-                <p className="prose-body">{task.acceptanceCriteria}</p>
+                <Markdown content={task.acceptanceCriteria} empty="暂无验收条件" />
               </div>
             </div>
           </Panel>
           <Panel title="阶段结果">
             {task.steps?.length ? (
               <div className="divide-y divide-border">
-                {task.steps.map((s) => (
-                  <details
-                    key={s.id}
-                    className="group px-5 py-4"
-                  >
-                    <summary className="flex cursor-pointer list-none items-center gap-3">
-                      <FileCode2 className="size-4 text-muted-foreground" />
-                      <span className="flex-1 text-sm font-medium">
-                        {label(s.stage)}
-                      </span>
-                      <Status value={s.status} />
-                      <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
-                    </summary>
-                    <div className="mt-4 space-y-3 pl-7">
-                      {s.errorEscaped && (
-                        <p className="text-xs text-red-700">{s.errorEscaped}</p>
-                      )}
-                      {s.approvalId && (
-                        <Link
-                          className="inline-block text-xs text-primary hover:underline"
-                          href={`/approvals/${s.approvalId}`}
-                        >
-                          查看本阶段审批 →
-                        </Link>
-                      )}
-                      <pre className="overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-6 whitespace-pre-wrap break-words">
-                        {JSON.stringify(
-                          Object.keys(objectData(s.output)).length
-                            ? objectData(s.output)
-                            : objectData(s.input),
-                          null,
-                          2,
+                {task.steps.map((s) => {
+                  const output = objectData(s.output);
+                  const input = objectData(s.input);
+                  const summary =
+                    typeof output.summary === "string" ? output.summary.trim() : "";
+                  const rawPayload = Object.keys(output).length ? output : input;
+                  return (
+                    <details
+                      key={s.id}
+                      className="group px-5 py-4"
+                    >
+                      <summary className="flex cursor-pointer list-none items-center gap-3">
+                        <FileCode2 className="size-4 text-muted-foreground" />
+                        <span className="flex-1 text-sm font-medium">
+                          {label(s.stage)}
+                        </span>
+                        <Status value={s.status} />
+                        <ChevronDown className="size-4 text-muted-foreground transition group-open:rotate-180" />
+                      </summary>
+                      <div className="mt-4 space-y-3 pl-7">
+                        {s.errorEscaped && (
+                          <p className="text-xs text-red-700">{s.errorEscaped}</p>
                         )}
-                      </pre>
-                      <ArtifactLinks
-                        data={{
-                          ...objectData(s.input),
-                          ...objectData(s.output),
-                        }}
-                      />
-                    </div>
-                  </details>
-                ))}
+                        {s.approvalId && (
+                          <Link
+                            className="inline-block text-xs text-primary hover:underline"
+                            href={`/approvals/${s.approvalId}`}
+                          >
+                            查看本阶段审批 →
+                          </Link>
+                        )}
+                        {summary ? (
+                          <>
+                            <div className="rounded-lg bg-muted/45 p-4">
+                              <Markdown content={summary} variant="compact" />
+                            </div>
+                            <details className="rounded-lg border border-border px-3 py-2">
+                              <summary className="cursor-pointer text-xs text-muted-foreground">
+                                原始输出（JSON）
+                              </summary>
+                              <pre className="mt-3 overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-6 whitespace-pre-wrap break-words">
+                                {JSON.stringify(rawPayload, null, 2)}
+                              </pre>
+                            </details>
+                          </>
+                        ) : (
+                          <pre className="overflow-auto rounded-lg bg-muted p-3 font-mono text-xs leading-6 whitespace-pre-wrap break-words">
+                            {JSON.stringify(rawPayload, null, 2)}
+                          </pre>
+                        )}
+                        <ArtifactLinks
+                          data={{
+                            ...input,
+                            ...output,
+                          }}
+                        />
+                      </div>
+                    </details>
+                  );
+                })}
               </div>
             ) : (
               <Empty

@@ -25,6 +25,7 @@ import { Textarea, Field } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { ArtifactLinks } from "@/components/artifact-links";
 import { ApprovalEvidence } from "@/components/approval-evidence";
+import { Markdown } from "@/components/markdown";
 export default function ApprovalPage() {
   const { id } = useParams<{ id: string }>();
   const { data: me } = useMe();
@@ -124,7 +125,9 @@ export default function ApprovalPage() {
           </Panel>
           {item.reason && (
             <Panel title="审批说明">
-              <p className="p-5 prose-body">{item.reason}</p>
+              <div className="p-5">
+                <Markdown content={item.reason} />
+              </div>
             </Panel>
           )}
         </div>

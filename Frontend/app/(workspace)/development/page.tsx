@@ -16,6 +16,7 @@ import {
 } from "@/components/common";
 import { Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { markdownToPlainText } from "@/lib/markdown";
 export default function DevelopmentPage() {
   const [status, setStatus] = useState("");
   const [cursor, setCursor] = useState("");
@@ -75,7 +76,7 @@ export default function DevelopmentPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <h2 className="truncate text-sm font-medium group-hover:text-primary">
-                    {t.title || t.goal}
+                    {t.title || markdownToPlainText(t.goal)}
                     <ArrowUpRight className="ml-1 inline size-3 opacity-0 group-hover:opacity-100" />
                   </h2>
                   <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">

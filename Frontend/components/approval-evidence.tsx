@@ -6,6 +6,7 @@ import { api } from "@/lib/api/client";
 import { objectData } from "@/lib/utils";
 import { approvalExecutionDetails, formatTaskQuota } from "@/lib/workflow";
 import { Definition, label, Status } from "@/components/common";
+import { Markdown } from "@/components/markdown";
 
 export function ApprovalEvidence({ approval }: { approval: Approval }) {
   const data = objectData(approval.action);
@@ -13,17 +14,41 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
     ["step", "admission"].includes(approval.subjectType ?? "") ? "repositories" : null,
     () => api.repositories({ limit: 100 }),
   );
-  if (approval.kind === "create_task") return <div className="space-y-4">
-    <h2 className="font-semibold">创建开发任务</h2>
-    <div className="rounded-lg border border-border px-4">
-      <Definition label="开发仓库" value={repos?.items?.find(repo => repo.id === data.repository_id)?.name || "待选择"} />
-      <Definition label="任务目标" value={String(data.goal || "待补充")} />
-      <Definition label="验收条件" value={String(data.acceptance_criteria || "待补充")} />
-      <Definition label="允许修改" value={Array.isArray(data.allowed_paths) ? data.allowed_paths.join("、") : "—"} />
-      <Definition label="后续补充" value={data.followup_mode === "within_scope" ? "自动应用范围内补充" : "手动确认后应用"} />
-    </div>
-    {data.reason ? <p className="text-sm text-muted-foreground">{String(data.reason)}</p> : null}
-  </div>;
+  if (approval.kind === "create_task") {
+    const goal = typeof data.goal === "string" ? data.goal : "";
+    const criteria = typeof data.acceptance_criteria === "string" ? data.acceptance_criteria : "";
+    const reason = typeof data.reason === "string" ? data.reason : "";
+    return (
+      <div className="space-y-4">
+        <h2 className="font-semibold">创建开发任务</h2>
+        <div className="rounded-lg border border-border px-4">
+          <Definition label="开发仓库" value={repos?.items?.find(repo => repo.id === data.repository_id)?.name || "待选择"} />
+          <Definition label="允许修改" value={Array.isArray(data.allowed_paths) && data.allowed_paths.length ? data.allowed_paths.join("、") : "—"} />
+          <Definition label="后续补充" value={data.followup_mode === "within_scope" ? "自动应用范围内补充" : "手动确认后应用"} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-xs font-medium text-muted-foreground">任务目标</h3>
+          <div className="rounded-lg bg-muted/60 p-4">
+            <Markdown content={goal} empty="待补充" />
+          </div>
+        </div>
+        <div>
+          <h3 className="mb-2 text-xs font-medium text-muted-foreground">验收条件</h3>
+          <div className="rounded-lg bg-muted/60 p-4">
+            <Markdown content={criteria} empty="待补充" />
+          </div>
+        </div>
+        {reason ? (
+          <div>
+            <h3 className="mb-2 text-xs font-medium text-muted-foreground">判断说明</h3>
+            <div className="rounded-lg border border-border p-4">
+              <Markdown content={reason} variant="compact" />
+            </div>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   if (approval.subjectType === "knowledge")
     return (
       <div className="space-y-5">
@@ -44,7 +69,10 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
           />
         </div>
         <div className="rounded-lg bg-muted/60 p-5">
-          <p className="prose-body">{String(data.body ?? "未填写正文")}</p>
+          <Markdown
+            content={typeof data.body === "string" ? data.body : ""}
+            empty="未填写正文"
+          />
         </div>
       </div>
     );
@@ -66,7 +94,10 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
           </div>
         </div>
         <div className="rounded-lg bg-muted/60 p-5">
-          <p className="prose-body">{String(data.body ?? "未填写回复")}</p>
+          <Markdown
+            content={typeof data.body === "string" ? data.body : ""}
+            empty="未填写回复"
+          />
         </div>
         <div className="rounded-lg border border-border px-4">
           <Definition
@@ -184,7 +215,9 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
             <h3 className="mb-3 text-xs font-medium text-muted-foreground">
               本次目标
             </h3>
-            <p className="rounded-lg bg-muted/60 p-4 prose-body">{data.goal}</p>
+            <div className="rounded-lg bg-muted/60 p-4">
+              <Markdown content={data.goal} />
+            </div>
           </div>
         )}
         {manifest?.facts && <div className="rounded-lg border border-border px-4">
@@ -197,9 +230,9 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
             <h3 className="mb-3 text-xs font-medium text-muted-foreground">
               方案与结果
             </h3>
-            <p className="max-h-96 overflow-auto rounded-lg bg-muted/60 p-4 prose-body">
-              {previousResult}
-            </p>
+            <div className="max-h-96 overflow-auto rounded-lg bg-muted/60 p-4">
+              <Markdown content={previousResult} />
+            </div>
           </div>
         )}
         {Array.isArray(data.allowed_paths) && (

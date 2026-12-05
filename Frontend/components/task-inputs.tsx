@@ -8,6 +8,7 @@ import type {
   TaskThreadChange_relation,
 } from "@/lib/api/generated/models";
 import { Panel, ErrorState, reportError } from "@/components/common";
+import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Textarea, Field, Select, Input } from "@/components/ui/input";
 import { toast } from "sonner";
@@ -138,9 +139,11 @@ export function TaskInputs({
                         : ""}
                     </p>
                   )}
-                  <p className="whitespace-pre-wrap break-words text-sm">
-                    {input.body || "消息已撤回"}
-                  </p>
+                  {input.body ? (
+                    <Markdown content={input.body} variant="compact" />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">消息已撤回</p>
+                  )}
                   <p className="mt-2 text-xs text-muted-foreground">
                     {input.appliedRevision
                       ? `已纳入版本 ${input.appliedRevision}`

@@ -95,11 +95,184 @@ input[type="checkbox"] {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
 }
-.prose-body {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  line-height: 1.75;
+.markdown-body {
+  min-width: 0;
+  color: var(--foreground);
   font-size: 0.875rem;
+  line-height: 1.72;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.markdown-body-article {
+  font-size: 0.9375rem;
+  line-height: 1.8;
+}
+.markdown-body-compact {
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+.markdown-body > :first-child {
+  margin-top: 0;
+}
+.markdown-body > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body h1 {
+  margin: 1.25em 0 0.6em;
+  padding-bottom: 0.35em;
+  border-bottom: 1px solid var(--border);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.markdown-body-article h1 {
+  font-size: 1.5rem;
+}
+.markdown-body h2 {
+  margin: 1.2em 0 0.55em;
+  padding-bottom: 0.28em;
+  border-bottom: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.markdown-body-article h2 {
+  font-size: 1.25rem;
+}
+.markdown-body h3 {
+  margin: 1.05em 0 0.45em;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.markdown-body-article h3 {
+  font-size: 1.0625rem;
+}
+.markdown-body h4 {
+  margin: 0.95em 0 0.35em;
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.markdown-body h5,
+.markdown-body h6 {
+  margin: 0.85em 0 0.3em;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+.markdown-body p {
+  margin: 0.65em 0;
+}
+.markdown-body-compact p {
+  margin: 0.45em 0;
+}
+.markdown-body ul {
+  margin: 0.65em 0;
+  padding-left: 1.45em;
+  list-style-type: disc;
+}
+.markdown-body ol {
+  margin: 0.65em 0;
+  padding-left: 1.45em;
+  list-style-type: decimal;
+}
+.markdown-body li {
+  margin: 0.25em 0;
+}
+.markdown-body li > p {
+  margin: 0.25em 0;
+}
+.markdown-body li > ul,
+.markdown-body li > ol {
+  margin: 0.25em 0;
+}
+.markdown-body ul.contains-task-list {
+  padding-left: 0;
+  list-style: none;
+}
+.markdown-body li.task-list-item {
+  list-style: none;
+}
+.markdown-body blockquote {
+  margin: 0.85em 0;
+  padding: 0.55em 0.9em;
+  border-left: 3px solid color-mix(in oklch, var(--primary) 45%, var(--border));
+  border-radius: 0 0.5rem 0.5rem 0;
+  background: color-mix(in oklch, var(--muted) 45%, transparent);
+  color: var(--muted-foreground);
+}
+.markdown-body blockquote > :first-child {
+  margin-top: 0;
+}
+.markdown-body blockquote > :last-child {
+  margin-bottom: 0;
+}
+.markdown-body :not(pre) > code {
+  padding: 0.12em 0.38em;
+  border-radius: 0.35rem;
+  border: 1px solid color-mix(in oklch, var(--border) 75%, transparent);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  color: var(--foreground);
+}
+.markdown-body pre code {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: inherit;
+  color: inherit;
+}
+.markdown-table-wrap {
+  margin: 0.85em 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.markdown-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+.markdown-body thead {
+  background: color-mix(in oklch, var(--muted) 60%, var(--card));
+}
+.markdown-body th {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.markdown-body td {
+  padding: 0.5rem 0.75rem;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+}
+.markdown-body tbody tr:nth-child(even) td {
+  background: color-mix(in oklch, var(--muted) 25%, transparent);
+}
+.markdown-body hr {
+  margin: 1.25em 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+.markdown-body strong {
+  font-weight: 600;
+}
+.markdown-body del {
+  color: var(--muted-foreground);
+  text-decoration: line-through;
+}
+.markdown-body .footnotes {
+  margin-top: 1.5em;
+  padding-top: 0.75em;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
 }
 .table-row {
   transition: background 0.15s;

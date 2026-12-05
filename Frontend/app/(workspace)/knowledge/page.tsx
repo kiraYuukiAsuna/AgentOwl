@@ -27,6 +27,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { Dialog } from "@/components/ui/dialog";
 import { KnowledgeEditor } from "@/components/knowledge-editor";
+import { markdownToPlainText } from "@/lib/markdown";
 export default function KnowledgePage() {
   const router = useRouter();
   const { data: me } = useMe();
@@ -112,7 +113,7 @@ export default function KnowledgePage() {
                 {k.title}
               </h2>
               <p className="mt-2 line-clamp-3 text-xs leading-6 text-muted-foreground">
-                {k.body?.replace(/[#*`]/g, "")}
+                {markdownToPlainText(k.body)}
               </p>
               <div className="mt-auto flex items-center justify-between pt-5 text-[11px] text-muted-foreground">
                 <span className="inline-flex items-center gap-1">

@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Textarea, Field } from "@/components/ui/input";
 import { KnowledgeEditor } from "@/components/knowledge-editor";
+import { Markdown } from "@/components/markdown";
 export default function KnowledgeDetail() {
   const { id } = useParams<{ id: string }>();
   const { data: me } = useMe();
@@ -102,7 +103,9 @@ export default function KnowledgeDetail() {
               {label(item.visibility)}
             </span>
           </div>
-          <article className="p-6 prose-body md:p-8">{item.body}</article>
+          <article className="p-6 md:p-8">
+            <Markdown content={item.body} variant="article" empty="暂无正文" />
+          </article>
         </Panel>
         <aside className="space-y-5">
           <Panel title="适用范围">

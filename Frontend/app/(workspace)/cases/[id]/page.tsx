@@ -47,6 +47,7 @@ import { KnowledgeEditor } from "@/components/knowledge-editor";
 import { CaseAttachments } from "@/components/case-attachments";
 import { CaseFeedback } from "@/components/case-feedback";
 import { ActivityMarker, activityDotClass } from "@/components/activity-marker";
+import { Markdown } from "@/components/markdown";
 import type { Knowledge } from "@/lib/api/generated/models";
 
 export default function CaseDetailPage() {
@@ -210,8 +211,8 @@ export default function CaseDetailPage() {
               )
             }
           >
-            <div className="p-5 prose-body">
-              {item.description || "暂无描述"}
+            <div className="p-5">
+              <Markdown content={item.description} empty="暂无描述" />
             </div>
             {Object.keys(objectData(item.environment)).length > 0 && (
               <div className="border-t border-border px-5 py-4">
@@ -245,9 +246,11 @@ export default function CaseDetailPage() {
                         <Time value={m.createdAt} />
                       </span>
                     </div>
-                    <p className="prose-body">
-                      {m.deleted ? "该消息已撤回" : m.content}
-                    </p>
+                    {m.deleted ? (
+                      <p className="text-sm text-muted-foreground">该消息已撤回</p>
+                    ) : (
+                      <Markdown content={m.content} empty="暂无内容" />
+                    )}
                     <div className="mt-3 text-xs">
                       <SafeExternalLink href={m.sourceUrl}>
                         查看原消息
@@ -278,7 +281,7 @@ export default function CaseDetailPage() {
                     <Status value={r.status} />
                     <Time value={r.createdAt} />
                   </div>
-                  <p className="prose-body">{r.body || "暂无内容"}</p>
+                  <Markdown content={r.body} empty="暂无内容" />
                   {r.evidenceIds?.length || r.codeEvidence?.length || r.imageEvidence?.length ? (
                     <div className="mt-3 flex flex-wrap gap-2">
                       {r.evidenceIds?.map((e) => (
