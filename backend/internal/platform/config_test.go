@@ -9,22 +9,20 @@ import (
 
 func TestSecretFilesAndConfiguration(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
-	t.Setenv("AUTH_MODE", "local")
 	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
-	file := filepath.Join(t.TempDir(), "secret")
-	if e := os.WriteFile(file, []byte("from-file\n"), 0600); e != nil {
+	file := filepath.Join(t.TempDir(), "dsn")
+	if e := os.WriteFile(file, []byte("postgres://from-file/test\n"), 0600); e != nil {
 		t.Fatal(e)
 	}
-	t.Setenv("BOOTSTRAP_PASSWORD_FILE", file)
-	t.Setenv("BOOTSTRAP_PASSWORD", "env-must-not-win")
+	t.Setenv("DATABASE_URL_FILE", file)
 	c, e := LoadConfig()
 	if e != nil {
 		t.Fatal(e)
 	}
-	if c.BootstrapPassword != "from-file" {
+	if c.DatabaseURL != "postgres://from-file/test" {
 		t.Fatal("file priority failed")
 	}
-	t.Setenv("BOOTSTRAP_PASSWORD_FILE", file+"-missing")
+	t.Setenv("DATABASE_URL_FILE", file+"-missing")
 	if _, e = LoadConfig(); e == nil {
 		t.Fatal("unreadable secret file was ignored")
 	}
@@ -32,7 +30,6 @@ func TestSecretFilesAndConfiguration(t *testing.T) {
 
 func TestModelEnvironmentIsNoLongerConfiguration(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
-	t.Setenv("AUTH_MODE", "local")
 	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	t.Setenv("MODEL_API_KEY_FILE", filepath.Join(t.TempDir(), "missing"))
 	t.Setenv("MODEL_BASE_URL", "invalid-model-address")
@@ -46,7 +43,6 @@ func TestModelEnvironmentIsNoLongerConfiguration(t *testing.T) {
 
 func TestPublicOrigin(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
-	t.Setenv("AUTH_MODE", "local")
 	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	for _, invalid := range []string{"https://user:password@example.test", "https://example.test/path", "https://example.test?redirect=x", "https://example.test#fragment", "file:///tmp/app"} {
 		t.Run(invalid, func(t *testing.T) {
@@ -65,7 +61,6 @@ func TestPublicOrigin(t *testing.T) {
 
 func TestBootstrapRuntimeSecrets(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/test")
-	t.Setenv("AUTH_MODE", "local")
 	t.Setenv("ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(make([]byte, 32)))
 	t.Setenv("BOOTSTRAP_RUNTIME_MACHINE_ID", "a00b7368-a9a0-46af-b7af-16660cf113a6")
 	file := filepath.Join(t.TempDir(), "runner-token")
@@ -95,7 +90,6 @@ func TestBootstrapRuntimeSecrets(t *testing.T) {
 func TestLoadMigrateConfigRequiresOnlyDatabaseURL(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/migrate_test")
 	t.Setenv("ENCRYPTION_KEY_FILE", filepath.Join(t.TempDir(), "missing-key"))
-	t.Setenv("OIDC_CLIENT_SECRET_FILE", filepath.Join(t.TempDir(), "missing-oidc"))
 	c, err := LoadMigrateConfig()
 	if err != nil || c.DatabaseURL != "postgres://localhost/migrate_test" {
 		t.Fatalf("LoadMigrateConfig failed: %#v, %v", c, err)

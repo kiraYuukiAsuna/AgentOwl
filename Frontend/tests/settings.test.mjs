@@ -46,10 +46,15 @@ test("default Feishu and Lark forms show only their own platform fields", () => 
   for (const values of [{}, { provider: "feishu" }, { provider: "lark" }]) {
     expectFields(
       fieldKeys("connections", values),
-      ["name", "provider", "appId", "tenantId", "appSecret", "wsEnabled", "autoJoinGroups", "verificationToken", "encryptKey"],
-      githubFields,
+      ["name", "provider", "appId", "tenantId", "appSecret", "wsEnabled", "autoJoinGroups", "verificationToken", "encryptKey", "userLoginEnabled"],
+      [...githubFields, "oauthOfflineAccess"],
     );
   }
+  expectFields(
+    fieldKeys("connections", { provider: "feishu", userLoginEnabled: true }),
+    ["userLoginEnabled", "oauthOfflineAccess"],
+    githubFields,
+  );
   assert.equal(settingsSections.connections.fields.find((field) => field.key === "provider")?.default, "feishu");
   assert.equal(settingsSections.connections.fields.find((field) => field.key === "autoJoinGroups")?.default, true);
 });

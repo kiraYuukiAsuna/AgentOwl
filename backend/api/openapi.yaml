@@ -16,62 +16,6 @@
     }
   ],
   "paths": {
-    "/auth/login": {
-      "post": {
-        "operationId": "auth_login",
-        "tags": [
-          "auth"
-        ],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/User"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Login"
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/logout": {
       "post": {
         "operationId": "auth_logout",
@@ -5621,6 +5565,91 @@
         }
       }
     },
+    "/api/v1/settings/auth": {
+      "get": {
+        "operationId": "settings_auth_get",
+        "tags": [
+          "settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authentication token TTL configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "settings_auth_update",
+        "tags": [
+          "settings"
+        ],
+        "description": "Administrator only. Configures access_token and refresh_token expiration caps in minutes.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current saved configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/execution": {
       "get": {
         "operationId": "settings_execution_get",
@@ -6900,29 +6929,11 @@
           "expected_version": {
             "type": "integer"
           },
-          "password": {
-            "type": "string",
-            "writeOnly": true,
-            "minLength": 12
-          },
-          "current_password": {
-            "type": "string",
-            "writeOnly": true,
-            "minLength": 1
-          },
-          "new_password": {
-            "type": "string",
-            "writeOnly": true,
-            "minLength": 12
-          },
           "roles": {
             "type": "array",
             "items": {
               "type": "string"
             }
-          },
-          "subject": {
-            "type": "string"
           }
         },
         "additionalProperties": false
@@ -7628,6 +7639,10 @@
             "type": "boolean",
             "default": false
           },
+          "oauth_offline_access": {
+            "type": "boolean",
+            "default": false
+          },
           "auto_join_groups": {
             "type": "boolean",
             "default": true,
@@ -8250,22 +8265,6 @@
         },
         "additionalProperties": false
       },
-      "Login": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string"
-          },
-          "password": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "email",
-          "password"
-        ]
-      },
       "Action": {
         "type": "object",
         "properties": {
@@ -8786,8 +8785,7 @@
           "mode": {
             "type": "string",
             "enum": [
-              "local",
-              "oidc"
+              "lark"
             ]
           },
           "lark_apps": {
@@ -9122,6 +9120,67 @@
           "context_manifest_version": {
             "type": "integer",
             "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthSettings": {
+        "type": "object",
+        "properties": {
+          "access_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 129600
+          },
+          "refresh_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 259200
+          },
+          "version": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthSettingsUpdate": {
+        "type": "object",
+        "required": [
+          "expected_version",
+          "access_token_ttl_minutes",
+          "refresh_token_ttl_minutes"
+        ],
+        "properties": {
+          "access_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 129600
+          },
+          "refresh_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 259200
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
           }
         },
         "additionalProperties": false

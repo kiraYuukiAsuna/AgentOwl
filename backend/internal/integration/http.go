@@ -25,6 +25,7 @@ var (
 	ErrResponseTooLarge     = errors.New("upstream response exceeds limit")
 	ErrInvalidModelOutput   = errors.New("invalid model output")
 	ErrInvalidInput         = errors.New("invalid integration input")
+	ErrOAuthTokenInvalid    = errors.New("oauth token invalid")
 )
 
 type HTTPDoer interface {

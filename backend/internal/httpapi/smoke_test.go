@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
-	"time"
 
 	"agentowl/backend/internal/platform"
 	"agentowl/backend/internal/service"
@@ -49,13 +49,10 @@ func TestHTTPSmokeFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	s, err := service.New(db, platform.Config{
-		AuthMode:          "local",
-		EncryptionKey:     bytes.Repeat([]byte{2}, 32),
-		DataDir:           t.TempDir(),
-		BootstrapName:     "Smoke Admin",
-		BootstrapEmail:    "smoke@example.test",
-		BootstrapPassword: "smoke-test-password",
-		SessionTTL:        time.Hour,
+		EncryptionKey:  bytes.Repeat([]byte{2}, 32),
+		DataDir:        t.TempDir(),
+		BootstrapName:  "Smoke Admin",
+		BootstrapEmail: "smoke@example.test",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,12 +60,35 @@ func TestHTTPSmokeFlow(t *testing.T) {
 	if err = s.Bootstrap(ctx); err != nil {
 		t.Fatal(err)
 	}
+	var adminID string
+	if err = db.QueryRow(ctx, "SELECT id FROM principals WHERE email='smoke@example.test'").Scan(&adminID); err != nil {
+		t.Fatal(err)
+	}
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/token") {
+			_ = json.NewEncoder(w).Encode(service.Data{"code": 0, "access_token": "smoke-user-token"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(service.Data{"code": 0, "data": service.Data{"open_id": "ou_smoke_admin", "name": "Smoke Admin"}})
+	}))
+	defer provider.Close()
+	connID := service.ID()
+	sealed, err := s.Vault.Seal(service.JSON(service.Data{"app_secret": "smoke-secret"}), []byte("connectors:"+connID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO configs(id,kind,name,data,secrets) VALUES($1,'connectors','Smoke Lark',$2,$3)", connID, service.JSON(service.Data{"provider": "feishu", "app_id": "cli_smoke", "user_login_enabled": true, "base_url": provider.URL}), sealed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.Exec(ctx, "INSERT INTO configs(id,kind,name,data) VALUES($1,'identity-bindings','feishu:cli_smoke:ou_smoke_admin',$2)", service.ID(), service.JSON(service.Data{"provider": "feishu", "app_id": "cli_smoke", "subject_id": "ou_smoke_admin", "principal_id": adminID, "enabled": true})); err != nil {
+		t.Fatal(err)
+	}
 	app := httptest.NewServer(New(s).Handler())
 	defer app.Close()
 	s.Config.PublicURL = app.URL
 
 	jar, _ := cookiejar.New(nil)
-	client := &http.Client{Jar: jar}
+	client := &http.Client{Jar: jar, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	csrf := ""
 
 	req := func(method, path string, body any, expected int, key string, withCSRF bool) service.Data {
@@ -106,11 +126,25 @@ func TestHTTPSmokeFlow(t *testing.T) {
 		return out
 	}
 
-	if service.Str(req("GET", "/auth/config", nil, 200, "", true), "mode") != "local" {
-		t.Fatal("expected local auth mode")
+	if service.Str(req("GET", "/auth/config", nil, 200, "", true), "mode") != "lark" {
+		t.Fatal("expected lark auth mode")
 	}
 	req("GET", "/api/v1/me", nil, 401, "", true)
-	user := req("POST", "/auth/login", service.Data{"email": "smoke@example.test", "password": "smoke-test-password"}, 200, "", true)
+	startRes, err := client.Get(app.URL + "/auth/login")
+	if err != nil || startRes.StatusCode != 302 {
+		t.Fatalf("oauth login start failed: %v", err)
+	}
+	startRes.Body.Close()
+	loc, err := url.Parse(startRes.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cbRes, err := client.Get(app.URL + "/auth/lark/callback?state=" + url.QueryEscape(loc.Query().Get("state")) + "&code=smoke-code")
+	if err != nil || cbRes.StatusCode != 303 {
+		t.Fatalf("oauth callback failed: %v", err)
+	}
+	cbRes.Body.Close()
+	user := req("GET", "/api/v1/me", nil, 200, "", true)
 	csrf = service.Str(user, "csrf_token")
 
 	req("POST", "/api/v1/cases", service.Data{"title": "must fail without csrf"}, 403, "", false)

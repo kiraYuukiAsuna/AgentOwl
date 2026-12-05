@@ -204,6 +204,15 @@ export const settingsSections: Record<string, SettingSection> = {
       },
       { key: "encryptKey", label: "Encrypt Key", kind: "password", visibleWhen: larkOnly, group: "事件接收", hint: "使用 HTTP 事件推送或交互卡片回调时必填。" },
       { key: "userLoginEnabled", label: "飞书登录与绑定", kind: "boolean", default: false, visibleWhen: larkOnly, group: "用户身份", hint: "开启前，请先在飞书应用安全设置中登记回调地址：/auth/lark/callback" },
+      {
+        key: "oauthOfflineAccess",
+        label: "启用 OAuth 刷新令牌（offline_access）",
+        kind: "boolean",
+        default: false,
+        visibleWhen: [...larkOnly, { key: "userLoginEnabled", values: ["true"] }],
+        group: "用户身份",
+        hint: "开启后将请求 offline_access 权限，通过飞书 refresh_token 自动续期登录态（最长约 30 天）；需先在飞书开放平台权限管理中开通 offline_access。",
+      },
       { ...token, visibleWhen: githubOnly, group: "访问凭据" },
       { key: "webhookSecret", label: "Webhook 签名密钥", kind: "password", visibleWhen: githubOnly, group: "事件接收", placeholder: "GitHub Webhook Secret" },
       {
@@ -551,12 +560,6 @@ export const settingsSections: Record<string, SettingSection> = {
       { key: "name", label: "姓名", required: true },
       { key: "email", label: "邮箱", required: true },
       {
-        key: "password",
-        label: "账号密码",
-        kind: "password",
-        placeholder: "新建本地账号时必填，长度 12–72 字节",
-      },
-      {
         key: "role",
         label: "主角色",
         kind: "select",
@@ -580,11 +583,6 @@ export const settingsSections: Record<string, SettingSection> = {
         label: "授权仓库",
         kind: "lines",
         lookup: "repositories",
-      },
-      {
-        key: "subject",
-        label: "登录身份标识（Subject）",
-        placeholder: "OIDC 身份源提供的稳定 Subject 标识",
       },
       { key: "active", label: "账号启用", kind: "boolean", default: true },
     ],

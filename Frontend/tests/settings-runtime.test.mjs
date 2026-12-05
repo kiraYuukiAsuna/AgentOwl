@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  authFormValues,
+  authSettingsPayload,
   changeResourceLimits,
   executionFields,
   executionFormValues,
   executionSettingsPayload,
   executionRuntimeIssue,
+  formatDurationMinutes,
   modelFormValues,
   modelSettingsPayload,
   runtimeHostKnown,
@@ -187,4 +190,35 @@ test("execution readiness uses Chinese actionable reasons and never echoes raw r
   assert.match(issue.message, /服务日志/);
   assert.ok(!issue.message.includes("internal"));
   assert.equal(executionRuntimeIssue({ reachable: true, ready: true }), undefined);
+});
+
+test("auth settings validate minute bounds, ordering and format human-readable durations", () => {
+  const defaults = authFormValues({});
+  assert.deepEqual(defaults, { accessTokenTtlMinutes: "10080", refreshTokenTtlMinutes: "43200" });
+  assert.deepEqual(authSettingsPayload(defaults, 2), {
+    accessTokenTtlMinutes: 10080,
+    refreshTokenTtlMinutes: 43200,
+    expectedVersion: 2,
+  });
+  assert.deepEqual(authSettingsPayload({ accessTokenTtlMinutes: "30", refreshTokenTtlMinutes: "1440" }, 0), {
+    accessTokenTtlMinutes: 30,
+    refreshTokenTtlMinutes: 1440,
+    expectedVersion: 0,
+  });
+  for (const invalid of [
+    { accessTokenTtlMinutes: "4", refreshTokenTtlMinutes: "60" },
+    { accessTokenTtlMinutes: "129601", refreshTokenTtlMinutes: "259200" },
+    { accessTokenTtlMinutes: "120", refreshTokenTtlMinutes: "60" },
+    { accessTokenTtlMinutes: "60", refreshTokenTtlMinutes: "259201" },
+    { accessTokenTtlMinutes: "1.5", refreshTokenTtlMinutes: "60" },
+    { accessTokenTtlMinutes: "", refreshTokenTtlMinutes: "60" },
+  ]) {
+    assert.throws(() => authSettingsPayload(invalid, 1), JSON.stringify(invalid));
+  }
+  assert.equal(formatDurationMinutes(30), "30 分钟");
+  assert.equal(formatDurationMinutes(120), "2 小时");
+  assert.equal(formatDurationMinutes(150), "2 小时 30 分钟");
+  assert.equal(formatDurationMinutes(10080), "7 天");
+  assert.equal(formatDurationMinutes("43200"), "30 天");
+  assert.equal(formatDurationMinutes("0"), "无效时长");
 });

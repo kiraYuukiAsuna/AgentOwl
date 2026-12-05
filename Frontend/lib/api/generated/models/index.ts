@@ -296,6 +296,42 @@ export interface AuthorizationURL extends Parsable {
      */
     url?: string | null;
 }
+export interface AuthSettings extends Parsable {
+    /**
+     * The access_token_ttl_minutes property
+     */
+    accessTokenTtlMinutes?: number | null;
+    /**
+     * The refresh_token_ttl_minutes property
+     */
+    refreshTokenTtlMinutes?: number | null;
+    /**
+     * The updated_at property
+     */
+    updatedAt?: Date | null;
+    /**
+     * The updated_by property
+     */
+    updatedBy?: string | null;
+    /**
+     * The version property
+     */
+    version?: number | null;
+}
+export interface AuthSettingsUpdate extends Parsable {
+    /**
+     * The access_token_ttl_minutes property
+     */
+    accessTokenTtlMinutes?: number | null;
+    /**
+     * The expected_version property
+     */
+    expectedVersion?: number | null;
+    /**
+     * The refresh_token_ttl_minutes property
+     */
+    refreshTokenTtlMinutes?: number | null;
+}
 export interface Capabilities extends Parsable {
     /**
      * The attachment_read property
@@ -710,6 +746,10 @@ export interface Connector extends Parsable {
      */
     name?: string | null;
     /**
+     * The oauth_offline_access property
+     */
+    oauthOfflineAccess?: boolean | null;
+    /**
      * The owner property
      */
     owner?: string | null;
@@ -1009,6 +1049,24 @@ export function createAuthConfigFromDiscriminatorValue(parseNode: ParseNode | un
 // @ts-ignore
 export function createAuthorizationURLFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoAuthorizationURL;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuthSettings}
+ */
+// @ts-ignore
+export function createAuthSettingsFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuthSettings;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {AuthSettingsUpdate}
+ */
+// @ts-ignore
+export function createAuthSettingsUpdateFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoAuthSettingsUpdate;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1405,15 +1463,6 @@ export function createKnowledgeSourceListFromDiscriminatorValue(parseNode: Parse
 // @ts-ignore
 export function createLarkLoginAppFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoLarkLoginApp;
-}
-/**
- * Creates a new instance of the appropriate class based on discriminator value
- * @param parseNode The parse node to use to read the discriminator value and create the object
- * @returns {Login}
- */
-// @ts-ignore
-export function createLoginFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
-    return deserializeIntoLogin;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2237,6 +2286,34 @@ export function deserializeIntoAuthorizationURL(authorizationURL: Partial<Author
 }
 /**
  * The deserialization information for the current model
+ * @param AuthSettings The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuthSettings(authSettings: Partial<AuthSettings> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "access_token_ttl_minutes": n => { authSettings.accessTokenTtlMinutes = n.getNumberValue(); },
+        "refresh_token_ttl_minutes": n => { authSettings.refreshTokenTtlMinutes = n.getNumberValue(); },
+        "updated_at": n => { authSettings.updatedAt = n.getDateValue(); },
+        "updated_by": n => { authSettings.updatedBy = n.getStringValue(); },
+        "version": n => { authSettings.version = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param AuthSettingsUpdate The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoAuthSettingsUpdate(authSettingsUpdate: Partial<AuthSettingsUpdate> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "access_token_ttl_minutes": n => { authSettingsUpdate.accessTokenTtlMinutes = n.getNumberValue(); },
+        "expected_version": n => { authSettingsUpdate.expectedVersion = n.getNumberValue(); },
+        "refresh_token_ttl_minutes": n => { authSettingsUpdate.refreshTokenTtlMinutes = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param Capabilities The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2430,6 +2507,7 @@ export function deserializeIntoConnector(connector: Partial<Connector> | undefin
         "id": n => { connector.id = n.getStringValue(); },
         "last_error": n => { connector.lastError = n.getStringValue(); },
         "name": n => { connector.name = n.getStringValue(); },
+        "oauth_offline_access": n => { connector.oauthOfflineAccess = n.getBooleanValue() ?? false; },
         "owner": n => { connector.owner = n.getStringValue(); },
         "provider": n => { connector.provider = n.getStringValue(); },
         "repo": n => { connector.repo = n.getStringValue(); },
@@ -2978,18 +3056,6 @@ export function deserializeIntoLarkLoginApp(larkLoginApp: Partial<LarkLoginApp> 
         "id": n => { larkLoginApp.id = n.getStringValue(); },
         "name": n => { larkLoginApp.name = n.getStringValue(); },
         "provider": n => { larkLoginApp.provider = n.getStringValue(); },
-    }
-}
-/**
- * The deserialization information for the current model
- * @param Login The instance to deserialize into.
- * @returns {Record<string, (node: ParseNode) => void>}
- */
-// @ts-ignore
-export function deserializeIntoLogin(login: Partial<Login> | undefined = {}) : Record<string, (node: ParseNode) => void> {
-    return {
-        "email": n => { login.email = n.getStringValue(); },
-        "password": n => { login.password = n.getStringValue(); },
     }
 }
 /**
@@ -3953,17 +4019,13 @@ export function deserializeIntoUser(user: Partial<User> | undefined = {}) : Reco
         "channel_ids": n => { user.channelIds = n.getCollectionOfPrimitiveValues<string>("string"); },
         "created_at": n => { user.createdAt = n.getStringValue(); },
         "csrf_token": n => { user.csrfToken = n.getStringValue(); },
-        "current_password": n => { user.currentPassword = n.getStringValue(); },
         "email": n => { user.email = n.getStringValue(); },
         "expected_version": n => { user.expectedVersion = n.getNumberValue(); },
         "id": n => { user.id = n.getStringValue(); },
         "name": n => { user.name = n.getStringValue(); },
-        "new_password": n => { user.newPassword = n.getStringValue(); },
-        "password": n => { user.password = n.getStringValue(); },
         "repository_ids": n => { user.repositoryIds = n.getCollectionOfPrimitiveValues<string>("string"); },
         "role": n => { user.role = n.getStringValue(); },
         "roles": n => { user.roles = n.getCollectionOfPrimitiveValues<string>("string"); },
-        "subject": n => { user.subject = n.getStringValue(); },
         "updated_at": n => { user.updatedAt = n.getStringValue(); },
         "version": n => { user.version = n.getNumberValue(); },
     }
@@ -4658,16 +4720,6 @@ export interface LarkLoginApp extends Parsable {
      * The provider property
      */
     provider?: string | null;
-}
-export interface Login extends Parsable {
-    /**
-     * The email property
-     */
-    email?: string | null;
-    /**
-     * The password property
-     */
-    password?: string | null;
 }
 export interface Message extends Parsable {
     /**
@@ -5723,6 +5775,31 @@ export function serializeAuthorizationURL(writer: SerializationWriter, authoriza
 }
 /**
  * Serializes information the current object
+ * @param AuthSettings The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuthSettings(writer: SerializationWriter, authSettings: Partial<AuthSettings> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!authSettings || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("access_token_ttl_minutes", authSettings.accessTokenTtlMinutes);
+    writer.writeNumberValue("refresh_token_ttl_minutes", authSettings.refreshTokenTtlMinutes);
+}
+/**
+ * Serializes information the current object
+ * @param AuthSettingsUpdate The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeAuthSettingsUpdate(writer: SerializationWriter, authSettingsUpdate: Partial<AuthSettingsUpdate> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!authSettingsUpdate || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("access_token_ttl_minutes", authSettingsUpdate.accessTokenTtlMinutes);
+    writer.writeNumberValue("expected_version", authSettingsUpdate.expectedVersion);
+    writer.writeNumberValue("refresh_token_ttl_minutes", authSettingsUpdate.refreshTokenTtlMinutes);
+}
+/**
+ * Serializes information the current object
  * @param Capabilities The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -5915,6 +5992,7 @@ export function serializeConnector(writer: SerializationWriter, connector: Parti
     writer.writeStringValue("id", connector.id);
     writer.writeStringValue("last_error", connector.lastError);
     writer.writeStringValue("name", connector.name);
+    writer.writeBooleanValue("oauth_offline_access", connector.oauthOfflineAccess ?? false);
     writer.writeStringValue("owner", connector.owner);
     writer.writeStringValue("provider", connector.provider);
     writer.writeStringValue("repo", connector.repo);
@@ -6463,18 +6541,6 @@ export function serializeLarkLoginApp(writer: SerializationWriter, larkLoginApp:
     writer.writeStringValue("id", larkLoginApp.id);
     writer.writeStringValue("name", larkLoginApp.name);
     writer.writeStringValue("provider", larkLoginApp.provider);
-}
-/**
- * Serializes information the current object
- * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
- * @param Login The instance to serialize from.
- * @param writer Serialization writer to use to serialize this model
- */
-// @ts-ignore
-export function serializeLogin(writer: SerializationWriter, login: Partial<Login> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
-    if (!login || isSerializingDerivedType) { return; }
-    writer.writeStringValue("email", login.email);
-    writer.writeStringValue("password", login.password);
 }
 /**
  * Serializes information the current object
@@ -7469,17 +7535,13 @@ export function serializeUser(writer: SerializationWriter, user: Partial<User> |
     writer.writeCollectionOfPrimitiveValues<string>("channel_ids", user.channelIds);
     writer.writeStringValue("created_at", user.createdAt);
     writer.writeStringValue("csrf_token", user.csrfToken);
-    writer.writeStringValue("current_password", user.currentPassword);
     writer.writeStringValue("email", user.email);
     writer.writeNumberValue("expected_version", user.expectedVersion);
     writer.writeStringValue("id", user.id);
     writer.writeStringValue("name", user.name);
-    writer.writeStringValue("new_password", user.newPassword);
-    writer.writeStringValue("password", user.password);
     writer.writeCollectionOfPrimitiveValues<string>("repository_ids", user.repositoryIds);
     writer.writeStringValue("role", user.role);
     writer.writeCollectionOfPrimitiveValues<string>("roles", user.roles);
-    writer.writeStringValue("subject", user.subject);
     writer.writeStringValue("updated_at", user.updatedAt);
     writer.writeNumberValue("version", user.version);
 }
@@ -8295,10 +8357,6 @@ export interface User extends Parsable {
      */
     csrfToken?: string | null;
     /**
-     * The current_password property
-     */
-    currentPassword?: string | null;
-    /**
      * The email property
      */
     email?: string | null;
@@ -8315,14 +8373,6 @@ export interface User extends Parsable {
      */
     name?: string | null;
     /**
-     * The new_password property
-     */
-    newPassword?: string | null;
-    /**
-     * The password property
-     */
-    password?: string | null;
-    /**
      * The repository_ids property
      */
     repositoryIds?: string[] | null;
@@ -8334,10 +8384,6 @@ export interface User extends Parsable {
      * The roles property
      */
     roles?: string[] | null;
-    /**
-     * The subject property
-     */
-    subject?: string | null;
     /**
      * The updated_at property
      */
@@ -8391,8 +8437,7 @@ export const AdmissionDecisionAction_followup_modeObject = {
     Within_scope: "within_scope",
 } as const;
 export const AuthConfig_modeObject = {
-    Local: "local",
-    Oidc: "oidc",
+    Lark: "lark",
 } as const;
 export const CapabilityProbe_capabilityObject = {
     Bot_identity: "bot_identity",

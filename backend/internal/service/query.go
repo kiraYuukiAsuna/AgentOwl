@@ -81,9 +81,6 @@ func visible(resource string, a Actor, args *[]any) string {
 	return "false"
 }
 func selector(resource string) string {
-	if resource == "principals" {
-		return "to_jsonb(t)-'password_hash'"
-	}
 	return "to_jsonb(t)"
 }
 func (s *Service) Get(ctx context.Context, q DB, a Actor, resource, id string) (Data, error) {

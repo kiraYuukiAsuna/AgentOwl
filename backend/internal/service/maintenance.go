@@ -38,7 +38,7 @@ func (s *Service) maintenance(ctx context.Context) error {
 				return e
 			}
 		}
-		if _, e = tx.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now(); DELETE FROM login_transactions WHERE expires_at<now(); DELETE FROM lark_login_transactions WHERE expires_at<now()"); e != nil {
+		if _, e = tx.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now() AND (refresh_expires_at IS NULL OR refresh_expires_at<now()); DELETE FROM lark_login_transactions WHERE expires_at<now()"); e != nil {
 			return e
 		}
 		return nil

@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"agentowl/backend/internal/platform"
 	"github.com/jackc/pgx/v5"
@@ -50,7 +49,7 @@ func testService(t *testing.T) (*Service, Actor) {
 	}
 	key := make([]byte, 32)
 	_, _ = rand.Read(key)
-	cfg := platform.Config{EncryptionKey: key, DataDir: t.TempDir(), AuthMode: "local", PublicURL: "http://localhost:3000", BootstrapName: "Test Admin", BootstrapEmail: "admin@example.test", BootstrapPassword: "test-only-password-123", SessionTTL: time.Hour}
+	cfg := platform.Config{EncryptionKey: key, DataDir: t.TempDir(), PublicURL: "http://localhost:3000", BootstrapName: "Test Admin", BootstrapEmail: "admin@example.test"}
 	s, e := New(db, cfg)
 	if e != nil {
 		t.Fatal(e)
@@ -178,7 +177,7 @@ func TestPermissionsSessionsAndSecrets(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 	viewer := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-		return s.SaveUser(ctx, tx, a, "", Data{"name": "Viewer", "email": "viewer@example.test", "password": "a-password-for-tests", "role": "viewer"})
+		return s.SaveUser(ctx, tx, a, "", Data{"name": "Viewer", "email": "viewer@example.test", "role": "viewer"})
 	})
 	v := actorFrom(viewer)
 	c := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) { return s.SaveCase(ctx, tx, a, "", Data{"title": "Private case"}) })
@@ -201,32 +200,28 @@ func TestPermissionsSessionsAndSecrets(t *testing.T) {
 	if strings.Contains(string(JSON(raw)), "secret-value") {
 		t.Fatal("plaintext secret stored")
 	}
-	_, token, e := s.LocalLogin(ctx, "viewer@example.test", "a-password-for-tests")
+	_, token, e := s.newSession(ctx, Str(viewer, "id"))
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.Authenticate(ctx, token); e != nil {
+	if _, _, e = s.Authenticate(ctx, token); e != nil {
 		t.Fatal(e)
 	}
 	mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
 		return s.SaveUser(ctx, tx, a, Str(viewer, "id"), Data{"expected_version": 1, "active": false})
 	})
-	if _, e = s.Authenticate(ctx, token); e == nil {
+	if _, _, e = s.Authenticate(ctx, token); e == nil {
 		t.Fatal("disabled session still valid")
 	}
 }
 
-func TestSelfProfileUpdateAndPasswordChange(t *testing.T) {
+func TestSelfProfileUpdate(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 	user := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-		return s.SaveUser(ctx, tx, a, "", Data{"name": "Original", "email": "profile@example.test", "password": "old-password-for-tests", "role": "viewer"})
+		return s.SaveUser(ctx, tx, a, "", Data{"name": "Original", "email": "profile@example.test", "role": "viewer"})
 	})
-	login1, token1, e := s.LocalLogin(ctx, "profile@example.test", "old-password-for-tests")
-	if e != nil {
-		t.Fatal(e)
-	}
-	_, token2, e := s.LocalLogin(ctx, "profile@example.test", "old-password-for-tests")
+	login1, token1, e := s.newSession(ctx, Str(user, "id"))
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -238,31 +233,8 @@ func TestSelfProfileUpdateAndPasswordChange(t *testing.T) {
 	if Str(updated, "name") != "Renamed" || Str(updated, "csrf_token") != profileActor.CSRF {
 		t.Fatalf("profile update response mismatch: %#v", updated)
 	}
-	err := s.transaction(ctx, func(tx pgx.Tx) error {
-		_, e := s.SaveProfile(ctx, tx, profileActor, Data{"expected_version": Num(updated, "version"), "name": "Renamed", "current_password": "wrong", "new_password": "new-password-for-tests"})
-		return e
-	})
-	var fault *Error
-	if !errors.As(err, &fault) || fault.Code != "invalid_credentials" {
-		t.Fatalf("wrong password accepted: %v", err)
-	}
-	changed := mutateTest(t, s, profileActor, func(tx pgx.Tx) (Data, error) {
-		return s.SaveProfile(ctx, tx, profileActor, Data{"expected_version": Num(updated, "version"), "name": "Renamed Again", "current_password": "old-password-for-tests", "new_password": "new-password-for-tests"})
-	})
-	if Str(changed, "name") != "Renamed Again" {
-		t.Fatalf("password change lost profile update: %#v", changed)
-	}
-	if _, _, e = s.LocalLogin(ctx, "profile@example.test", "old-password-for-tests"); e == nil {
-		t.Fatal("old password still works")
-	}
-	if _, _, e = s.LocalLogin(ctx, "profile@example.test", "new-password-for-tests"); e != nil {
-		t.Fatal(e)
-	}
-	if _, e = s.Authenticate(ctx, token1); e != nil {
-		t.Fatal("current session was revoked", e)
-	}
-	if _, e = s.Authenticate(ctx, token2); e == nil {
-		t.Fatal("other session survived password change")
+	if _, _, e = s.Authenticate(ctx, token1); e != nil {
+		t.Fatal("session was revoked after profile rename", e)
 	}
 }
 

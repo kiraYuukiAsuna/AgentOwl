@@ -42,10 +42,8 @@ def secret_file(name, factory):
 
 password = secret_file('postgres_password', lambda: secrets.token_hex(24))
 secret_file('encryption_key', lambda: base64.b64encode(secrets.token_bytes(32)).decode())
-secret_file('bootstrap_password', lambda: secrets.token_urlsafe(24))
 secret_file('runner_service_token', lambda: secrets.token_hex(32))
 secret_file('runner_callback_token', lambda: secrets.token_hex(32))
-secret_file('oidc_client_secret', lambda: '')
 secret_file('database_url', lambda: f'postgresql://agentowl:{password}@postgres:5432/agentowl?sslmode=disable')
 secret_file('dev_database_url', lambda: f'postgresql://agentowl:{password}@127.0.0.1:55432/agentowl?sslmode=disable')
 
@@ -53,12 +51,9 @@ template = (repo / 'deploy' / '.env.example').read_text()
 template = template.replace('APP_UID=1000', f'APP_UID={os.getuid()}').replace('APP_GID=1000', f'APP_GID={os.getgid()}')
 template = template.replace('RUNNER_MACHINE_ID=', 'RUNNER_MACHINE_ID=' + str(uuid.uuid4()))
 write_once(deploy / '.env', template, 0o600)
-refs = {'DATABASE_URL_FILE': private / 'dev_database_url', 'ENCRYPTION_KEY_FILE': private / 'encryption_key',
-        'BOOTSTRAP_PASSWORD_FILE': private / 'bootstrap_password',
-        'OIDC_CLIENT_SECRET_FILE': private / 'oidc_client_secret'}
+refs = {'DATABASE_URL_FILE': private / 'dev_database_url', 'ENCRYPTION_KEY_FILE': private / 'encryption_key'}
 dev = ''.join(f'{key}={value}\n' for key, value in refs.items())
 dev += f'DATA_DIR={data}\nLISTEN_ADDR=127.0.0.1:8080\nINTERNAL_LISTEN_ADDR=127.0.0.1:8081\n'
 write_once(private / 'dev.env', dev, 0o600)
 print('Configuration and secret files initialized under ' + str(deploy) + '; existing files preserved.')
-print('Local bootstrap password: data/secrets/bootstrap_password. No secret values were printed.')
 PY

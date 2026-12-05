@@ -34,7 +34,7 @@ env['REDIS_URL'] = env.get('DEV_REDIS_URL', '')
 env['API_INTERNAL_URL'] = 'http://127.0.0.1:8080'
 env['NEXT_TELEMETRY_DISABLED'] = '1'
 env.setdefault('GOCACHE', str(root/'.cache/go-build'))
-for key in ('ENCRYPTION_KEY_FILE', 'BOOTSTRAP_PASSWORD_FILE'):
+for key in ('ENCRYPTION_KEY_FILE',):
     if not pathlib.Path(env[key]).is_file():
         raise SystemExit('Missing secret file for ' + key)
 if not (root/'Frontend/node_modules').is_dir():

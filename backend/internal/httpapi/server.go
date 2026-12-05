@@ -52,7 +52,7 @@ func (s *Server) Handler() http.Handler {
 			problem(w, r, err)
 			return
 		}
-		write(w, 200, service.Data{"mode": s.S.Config.AuthMode, "lark_apps": apps})
+		write(w, 200, service.Data{"mode": "lark", "lark_apps": apps})
 	})
 	m.HandleFunc("GET /health/live", func(w http.ResponseWriter, r *http.Request) { write(w, 200, service.Data{"status": "ok"}) })
 	m.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
@@ -64,9 +64,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		write(w, 200, service.Data{"status": "ready"})
 	})
-	m.HandleFunc("POST /auth/login", s.login)
-	m.HandleFunc("GET /auth/login", s.oidcStart)
-	m.HandleFunc("GET /auth/callback", s.oidcCallback)
+	m.HandleFunc("GET /auth/login", s.oauthStart)
 	m.HandleFunc("GET /auth/lark/login", s.larkLogin)
 	m.HandleFunc("GET /auth/lark/callback", s.larkCallback)
 	m.Handle("POST /auth/logout", s.auth(http.HandlerFunc(s.logout)))
@@ -244,10 +242,13 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			problem(w, r, service.Fail(401, "unauthorized", "请先登录"))
 			return
 		}
-		a, e := s.S.Authenticate(r.Context(), c.Value)
+		a, refreshedTTL, e := s.S.Authenticate(r.Context(), c.Value)
 		if e != nil {
 			problem(w, r, e)
 			return
+		}
+		if refreshedTTL > 0 {
+			s.setSession(w, c.Value, refreshedTTL)
 		}
 		if r.Method != "GET" && r.Method != "HEAD" {
 			if !s.validOrigin(r) || subtle.ConstantTimeCompare([]byte(r.Header.Get("X-CSRF-Token")), []byte(a.CSRF)) != 1 {
@@ -341,30 +342,11 @@ func (s *Server) allowLogin(r *http.Request) bool {
 	s.limits[key] = b
 	return b.Count <= 10
 }
-func (s *Server) setSession(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{Name: "agentowl_session", Value: token, Path: "/", Secure: strings.HasPrefix(s.S.Config.PublicURL, "https://"), HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(s.S.Config.SessionTTL.Seconds())})
-}
-func (s *Server) login(w http.ResponseWriter, r *http.Request) {
-	if !s.validOrigin(r) {
-		problem(w, r, service.Forbidden)
-		return
+func (s *Server) setSession(w http.ResponseWriter, token string, ttl time.Duration) {
+	if ttl <= 0 {
+		ttl = 7 * 24 * time.Hour
 	}
-	if !s.allowLogin(r) {
-		problem(w, r, service.Fail(429, "rate_limited", "登录尝试过于频繁"))
-		return
-	}
-	var b struct{ Email, Password string }
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") || json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&b) != nil {
-		problem(w, r, service.Fail(422, "invalid_json", "登录信息无效"))
-		return
-	}
-	m, t, e := s.S.LocalLogin(r.Context(), b.Email, b.Password)
-	if e != nil {
-		problem(w, r, e)
-		return
-	}
-	s.setSession(w, t)
-	write(w, 200, m)
+	http.SetCookie(w, &http.Cookie{Name: "agentowl_session", Value: token, Path: "/", Secure: strings.HasPrefix(s.S.Config.PublicURL, "https://"), HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: int(ttl.Seconds())})
 }
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	c, _ := r.Cookie("agentowl_session")
@@ -377,30 +359,27 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	http.SetCookie(w, &http.Cookie{Name: "agentowl_session", Path: "/", MaxAge: -1, HttpOnly: true, Secure: strings.HasPrefix(s.S.Config.PublicURL, "https://"), SameSite: http.SameSiteLaxMode})
 	write(w, 200, service.Data{"status": "logged_out"})
 }
-func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
-	location, state, e := s.S.OIDCStart(r.Context())
-	if e != nil {
-		problem(w, r, e)
+func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
+	apps, err := s.S.LarkLoginApps(r.Context())
+	if err != nil {
+		problem(w, r, err)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "agentowl_login", Value: state, Path: "/auth", MaxAge: 600, HttpOnly: true, Secure: strings.HasPrefix(s.S.Config.PublicURL, "https://"), SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, location, http.StatusFound)
-}
-func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
-	state := r.URL.Query().Get("state")
-	c, e := r.Cookie("agentowl_login")
-	if e != nil || len(state) < 30 || subtle.ConstantTimeCompare([]byte(c.Value), []byte(state)) != 1 {
-		problem(w, r, service.Fail(401, "invalid_login", "登录请求不匹配"))
+	if len(apps) == 1 {
+		if !s.allowLogin(r) {
+			problem(w, r, service.Fail(429, "rate_limited", "登录尝试过于频繁"))
+			return
+		}
+		location, state, err := s.S.LarkLoginStart(r.Context(), service.Str(apps[0], "id"), service.Actor{}, "", r.URL.Query().Get("next"))
+		if err != nil {
+			problem(w, r, err)
+			return
+		}
+		s.larkCookie(w, state)
+		http.Redirect(w, r, location, http.StatusFound)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "agentowl_login", Path: "/auth", MaxAge: -1, HttpOnly: true})
-	_, token, e := s.S.OIDCFinish(r.Context(), state, r.URL.Query().Get("code"))
-	if e != nil {
-		problem(w, r, e)
-		return
-	}
-	s.setSession(w, token)
-	http.Redirect(w, r, s.S.Config.PublicURL+"/", http.StatusSeeOther)
+	http.Redirect(w, r, "/login", http.StatusFound)
 }
 func (s *Server) settingsRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/settings/model", func(w http.ResponseWriter, r *http.Request) {
@@ -418,6 +397,15 @@ func (s *Server) settingsRoutes(m *http.ServeMux) {
 	m.HandleFunc("PUT /api/v1/settings/execution", func(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
 			v, err := s.S.SaveExecutionSettings(r.Context(), tx, a, b)
+			return v, 200, err
+		})
+	})
+	m.HandleFunc("GET /api/v1/settings/auth", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.GetAuthSettings(r.Context(), actor(r)) })
+	})
+	m.HandleFunc("PUT /api/v1/settings/auth", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			v, err := s.S.SaveAuthSettings(r.Context(), tx, a, b)
 			return v, 200, err
 		})
 	})

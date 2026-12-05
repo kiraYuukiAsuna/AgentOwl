@@ -7,18 +7,25 @@ import { Switch } from "radix-ui";
 import { AlertTriangle, Check, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { api, useMe } from "@/lib/api/client";
-import type { ExecutionSettings, ModelSettings } from "@/lib/api/generated/models";
+import type { AuthSettings, ExecutionSettings, ModelSettings } from "@/lib/api/generated/models";
 import { hasRole } from "@/lib/access";
 import {
+  authFormValues,
+  authSettingsPayload,
   changeResourceLimits,
   describeRuntimeMachines,
   executionFields,
   executionFormValues,
   executionSettingsPayload,
+  formatDurationMinutes,
+  maxAccessTokenTtlMinutes,
+  maxRefreshTokenTtlMinutes,
+  minAuthTokenTtlMinutes,
   modelFormValues,
   modelSettingsPayload,
   settingsValidationMessage,
   runtimeHostKnown,
+  type AuthFormValues,
   type ExecutionFormValues,
   type ModelFormValues,
   type RuntimeMachineView,
@@ -54,13 +61,144 @@ function VersionNotice({ stale, reload }: { stale: boolean; reload: () => void }
   </div>;
 }
 
-function SaveFooter({ admin, busy, stale }: {
-  admin: boolean; busy: boolean; stale: boolean;
+function SaveFooter({ admin, busy, stale, note }: {
+  admin: boolean; busy: boolean; stale: boolean; note?: string;
 }) {
   return admin && <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-5">
-    <p className="text-xs text-muted-foreground">保存后立即生效；尚未执行的旧审批会失效，需要重新审批。</p>
+    <p className="text-xs text-muted-foreground">{note ?? "保存后立即生效；尚未执行的旧审批会失效，需要重新审批。"}</p>
     <Button type="submit" disabled={busy || stale}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-4" />}{busy ? "保存中…" : "保存"}</Button>
   </div>;
+}
+
+const accessTokenPresets = [
+  { label: "30 分钟", minutes: 30 },
+  { label: "2 小时", minutes: 120 },
+  { label: "1 天", minutes: 1440 },
+  { label: "7 天", minutes: 10080 },
+];
+
+const refreshTokenPresets = [
+  { label: "1 天", minutes: 1440 },
+  { label: "7 天", minutes: 10080 },
+  { label: "30 天", minutes: 43200 },
+  { label: "90 天", minutes: 129600 },
+];
+
+export function AuthSettingsPanel() {
+  const { data: me } = useMe();
+  const { data, error, isLoading, mutate } = useSWR("auth-settings", api.authSettings);
+  return <Panel title="登录会话">
+    {data ? <>{error && <RefreshNotice retry={() => void mutate()} />}<AuthForm settings={data} admin={hasRole(me, "admin")} saved={async (next) => { await mutate(next, { revalidate: false }); }} /></> : isLoading ? <Loading /> : <ErrorState error={error ?? new Error("未能读取登录会话配置")} retry={() => void mutate()} />}
+  </Panel>;
+}
+
+function AuthForm({ settings, admin, saved }: { settings: AuthSettings; admin: boolean; saved: (next: AuthSettings) => Promise<void> }) {
+  const [values, setValues] = useState(() => authFormValues(settings));
+  const [version, setVersion] = useState(settings.version ?? 0);
+  const [busy, setBusy] = useState(false);
+  const stale = version !== (settings.version ?? 0);
+  function change<K extends keyof AuthFormValues>(key: K, value: AuthFormValues[K]) {
+    setValues((current) => ({ ...current, [key]: value }));
+  }
+  function reload() {
+    setValues(authFormValues(settings));
+    setVersion(settings.version ?? 0);
+  }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!admin || stale || busy) return;
+    let body;
+    try { body = authSettingsPayload(values, version); } catch (error) { toast.error(settingsValidationMessage(error)); return; }
+    setBusy(true);
+    try {
+      const next = await api.saveAuthSettings(body);
+      if (!next) throw new Error("服务未返回保存结果，请刷新确认");
+      setValues(authFormValues(next));
+      setVersion(next.version ?? 0);
+      await saved(next);
+      toast.success("登录会话设置已保存");
+    } catch (error) { reportError(error); } finally { setBusy(false); }
+  }
+  return <>
+    <ReadOnlyNote admin={admin} />
+    <form onSubmit={submit} className="space-y-6 p-5 sm:p-6">
+      <VersionNotice stale={stale} reload={reload} />
+      <fieldset disabled={!admin || busy} className="space-y-6">
+        <legend className="sr-only">登录会话配置</legend>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <p>控制飞书 / Lark OAuth 登录态的 Access Token 与 Refresh Token 过期上限（支持 5 分钟至 90/180 天）。</p>
+          <Link href="/settings/connections" className="text-sm font-medium text-primary hover:underline">管理飞书登录与 offline_access →</Link>
+        </div>
+        <div className="grid gap-5 md:grid-cols-2">
+          <Field
+            label="Access Token 有效期（分钟）"
+            hint={`当前：${formatDurationMinutes(values.accessTokenTtlMinutes)}。开启飞书 offline_access 时取配置值与飞书 expires_in 的较小值；未开启时作为单次滑动续期窗口。`}
+          >
+            <Input
+              type="number"
+              min={minAuthTokenTtlMinutes}
+              max={maxAccessTokenTtlMinutes}
+              step={1}
+              required
+              value={values.accessTokenTtlMinutes}
+              onChange={(event) => change("accessTokenTtlMinutes", event.target.value)}
+            />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {accessTokenPresets.map((preset) => (
+                <button
+                  key={preset.minutes}
+                  type="button"
+                  disabled={!admin || busy}
+                  onClick={() => change("accessTokenTtlMinutes", String(preset.minutes))}
+                  className={cn(
+                    "rounded-md border px-2 py-1 text-xs transition-colors disabled:opacity-50",
+                    values.accessTokenTtlMinutes === String(preset.minutes)
+                      ? "border-primary/30 bg-primary/10 font-medium text-primary"
+                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field
+            label="Refresh Token 有效期（分钟）"
+            hint={`当前：${formatDurationMinutes(values.refreshTokenTtlMinutes)}。开启飞书 offline_access 时取配置值与飞书 refresh_token 有效期的较小值，并约束单次登录的最长免登时长；未开启时作为滑动续期总时长上限。`}
+          >
+            <Input
+              type="number"
+              min={minAuthTokenTtlMinutes}
+              max={maxRefreshTokenTtlMinutes}
+              step={1}
+              required
+              value={values.refreshTokenTtlMinutes}
+              onChange={(event) => change("refreshTokenTtlMinutes", event.target.value)}
+            />
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {refreshTokenPresets.map((preset) => (
+                <button
+                  key={preset.minutes}
+                  type="button"
+                  disabled={!admin || busy}
+                  onClick={() => change("refreshTokenTtlMinutes", String(preset.minutes))}
+                  className={cn(
+                    "rounded-md border px-2 py-1 text-xs transition-colors disabled:opacity-50",
+                    values.refreshTokenTtlMinutes === String(preset.minutes)
+                      ? "border-primary/30 bg-primary/10 font-medium text-primary"
+                      : "border-border text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+          </Field>
+        </div>
+      </fieldset>
+      <SaveFooter admin={admin} busy={busy} stale={stale} note="保存后立即生效；缩短 Refresh Token 上限会立即约束现有会话的最长有效期。" />
+    </form>
+  </>;
 }
 
 export function ModelSettingsPanel() {

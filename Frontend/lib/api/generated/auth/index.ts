@@ -6,8 +6,6 @@ import { ConfigRequestBuilderRequestsMetadata, type ConfigRequestBuilder } from 
 // @ts-ignore
 import { LarkRequestBuilderNavigationMetadata, type LarkRequestBuilder } from './lark/index.js';
 // @ts-ignore
-import { LoginRequestBuilderRequestsMetadata, type LoginRequestBuilder } from './login/index.js';
-// @ts-ignore
 import { LogoutRequestBuilderRequestsMetadata, type LogoutRequestBuilder } from './logout/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata } from '@microsoft/kiota-abstractions';
@@ -24,10 +22,6 @@ export interface AuthRequestBuilder extends BaseRequestBuilder<AuthRequestBuilde
      * The lark property
      */
     get lark(): LarkRequestBuilder;
-    /**
-     * The login property
-     */
-    get login(): LoginRequestBuilder;
     /**
      * The logout property
      */
@@ -46,9 +40,6 @@ export const AuthRequestBuilderNavigationMetadata: Record<Exclude<keyof AuthRequ
     },
     lark: {
         navigationMetadata: LarkRequestBuilderNavigationMetadata,
-    },
-    login: {
-        requestsMetadata: LoginRequestBuilderRequestsMetadata,
     },
     logout: {
         requestsMetadata: LogoutRequestBuilderRequestsMetadata,

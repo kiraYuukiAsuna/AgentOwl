@@ -24,12 +24,8 @@ x-config: &config
   ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
   DATA_DIR: /data
   PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
-  AUTH_MODE: ${AUTH_MODE:-local}
   BOOTSTRAP_EMAIL: ${BOOTSTRAP_EMAIL:-admin@localhost}
   BOOTSTRAP_NAME: ${BOOTSTRAP_NAME:-Administrator}
-  BOOTSTRAP_SUBJECT: ${BOOTSTRAP_SUBJECT:-}
-  OIDC_ISSUER: ${OIDC_ISSUER:-}
-  OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
   REDIS_URL: redis://redis:6379/0
 
 services:
@@ -88,8 +84,6 @@ services:
       <<: *config
       LISTEN_ADDR: ":8080"
       INTERNAL_LISTEN_ADDR: ":8081"
-      BOOTSTRAP_PASSWORD_FILE: /run/secrets/bootstrap_password
-      OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
       BOOTSTRAP_RUNTIME_MACHINE_ID: ${RUNNER_MACHINE_ID:-}
       RUNNER_SERVICE_TOKEN_FILE: /run/secrets/runner_service_token
       RUNNER_CALLBACK_TOKEN_FILE: /run/secrets/runner_callback_token
@@ -98,10 +92,8 @@ services:
       - ./data/artifacts:/data/artifacts:ro
       - ./data/secrets/database_url:/run/secrets/database_url:ro
       - ./data/secrets/encryption_key:/run/secrets/encryption_key:ro
-      - ./data/secrets/bootstrap_password:/run/secrets/bootstrap_password:ro
       - ./data/secrets/runner_service_token:/run/secrets/runner_service_token:ro
       - ./data/secrets/runner_callback_token:/run/secrets/runner_callback_token:ro
-      - ./data/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
     networks: [app, database, runner-control]
     depends_on:
       postgres: {condition: service_healthy}

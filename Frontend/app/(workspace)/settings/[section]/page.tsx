@@ -45,7 +45,7 @@ import { Input, Textarea, Select, Field } from "@/components/ui/input";
 import { SearchSelect } from "@/components/search-select";
 import { cn, objectData } from "@/lib/utils";
 import { ConnectionCapabilities } from "@/components/connection-capabilities";
-import { ExecutionSettingsPanel, ModelSettingsPanel } from "@/components/runtime-settings";
+import { AuthSettingsPanel, ExecutionSettingsPanel, ModelSettingsPanel } from "@/components/runtime-settings";
 import type { Connector } from "@/lib/api/generated/models";
 
 type RecordValue = Record<string, unknown>;
@@ -69,6 +69,7 @@ const navigationGroups = [
     label: "团队与流程", icon: UsersRound, links: [
       { id: "team", label: "团队成员" },
       { id: "identities", label: "身份绑定" },
+      { id: "auth", label: "登录会话" },
       { id: "routing", label: "值班安排" },
       { id: "policies", label: "审批策略" },
     ]
@@ -414,6 +415,8 @@ function SettingsSection({ section }: { section: string }) {
         <ModelSettingsPanel />
       ) : section === "execution" ? (
         <ExecutionSettingsPanel />
+      ) : section === "auth" ? (
+        <AuthSettingsPanel />
       ) : config ? (
         <Panel
           title={config.title}

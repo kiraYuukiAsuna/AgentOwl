@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"golang.org/x/crypto/bcrypt"
 )
 
 var githubName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$`)
@@ -102,8 +101,16 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 				return nil, Fail(422, "validation", "飞书登录开关必须为布尔值")
 			}
 		}
+		if value, ok := old["oauth_offline_access"]; ok {
+			if _, valid := value.(bool); !valid {
+				return nil, Fail(422, "validation", "OAuth 刷新令牌开关必须为布尔值")
+			}
+		}
 		if Bool(old, "user_login_enabled") && (!contains([]string{"feishu", "lark"}, Str(old, "provider")) || Str(old, "app_id") == "" || Str(secrets, "app_secret") == "") {
 			return nil, Fail(422, "validation", "开启飞书登录需要应用 ID 和应用密钥")
+		}
+		if !contains([]string{"feishu", "lark"}, Str(old, "provider")) {
+			delete(old, "oauth_offline_access")
 		}
 		if !contains([]string{"lark", "feishu", "github"}, Str(old, "provider")) {
 			return nil, Fail(422, "validation", "provider 必须为 lark、feishu 或 github")
@@ -684,7 +691,7 @@ func (s *Service) SaveUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b
 			return nil, e
 		}
 	}
-	for _, k := range []string{"name", "email", "role", "roles", "channel_ids", "repository_ids", "active", "subject"} {
+	for _, k := range []string{"name", "email", "role", "roles", "channel_ids", "repository_ids", "active"} {
 		if v, ok := b[k]; ok {
 			m[k] = v
 		}
@@ -706,29 +713,11 @@ func (s *Service) SaveUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b
 	if id == a.ID && (!Bool(m, "active") || Str(m, "role") != "admin" && !contains(Strings(m, "roles"), "admin")) {
 		return nil, Fail(422, "validation", "不能撤销自己的管理员权限")
 	}
-	hash := Str(m, "password_hash")
-	if pw := Str(b, "password"); pw != "" {
-		if len(pw) < 12 || len(pw) > 72 {
-			return nil, Fail(422, "validation", "密码长度必须为 12～72 字节")
-		}
-		h, e := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.DefaultCost)
-		if e != nil {
-			return nil, e
-		}
-		hash = string(h)
-	}
-	if create && s.Config.AuthMode == "local" && hash == "" {
-		return nil, Fail(422, "validation", "本地账号需要设置密码")
-	}
-	var subject any
-	if Str(m, "subject") != "" {
-		subject = Str(m, "subject")
-	}
 	var e error
 	if create {
-		_, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles,channel_ids,repository_ids,password_hash,subject,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Str(m, "role"), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), hash, subject, Bool(m, "active"))
+		_, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles,channel_ids,repository_ids,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Str(m, "role"), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), Bool(m, "active"))
 	} else {
-		_, e = tx.Exec(ctx, "UPDATE principals SET name=$2,email=$3,role=$4,roles=$5,channel_ids=$6,repository_ids=$7,password_hash=$8,subject=$9,active=$10,version=version+1,updated_at=now() WHERE id=$1", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Str(m, "role"), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), hash, subject, Bool(m, "active"))
+		_, e = tx.Exec(ctx, "UPDATE principals SET name=$2,email=$3,role=$4,roles=$5,channel_ids=$6,repository_ids=$7,active=$8,version=version+1,updated_at=now() WHERE id=$1", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Str(m, "role"), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), Bool(m, "active"))
 	}
 	if e != nil {
 		return nil, e
@@ -746,7 +735,7 @@ func (s *Service) SaveUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b
 			return nil, e
 		}
 	}
-	return one(ctx, tx, "SELECT to_jsonb(p)-'password_hash' FROM principals p WHERE id=$1", id)
+	return one(ctx, tx, "SELECT to_jsonb(p) FROM principals p WHERE id=$1", id)
 }
 
 func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b Data) (Data, error) {

@@ -11,6 +11,7 @@ import {
 } from "./generated/agentOwlClient";
 import type {
   Action,
+  AuthSettingsUpdate,
   CaseEscaped,
   Channel,
   Confirmation,
@@ -23,7 +24,6 @@ import type {
   JobIgnore,
   Knowledge,
   KnowledgeSource,
-  Login,
   ModelSettingsUpdate,
   OwnerRoute,
   Policy,
@@ -144,13 +144,6 @@ export const api = {
   async me() {
     const user = await resource().me.get();
     csrfToken = user?.csrfToken ?? "";
-    return user;
-  },
-  async login(body: Login) {
-    const user = await client().auth.login.post(body);
-    csrfToken = user?.csrfToken ?? "";
-    uncertainRequests.clear();
-    await mutate(() => true, undefined, { revalidate: false });
     return user;
   },
   async logout() {
@@ -275,6 +268,9 @@ export const api = {
   executionSettings: () => resource().settings.execution.get(),
   saveExecutionSettings: (body: ExecutionSettingsUpdate) =>
     resource().settings.execution.put(body),
+  authSettings: () => resource().settings.auth.get(),
+  saveAuthSettings: (body: AuthSettingsUpdate) =>
+    resource().settings.auth.put(body),
   listSettings: (name: SettingsResource, q?: ListQuery) =>
     resource()[name].get(query(q)),
   createSetting(name: SettingsResource, body: Record<string, unknown>) {

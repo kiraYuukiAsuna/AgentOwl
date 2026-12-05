@@ -25,7 +25,18 @@ func (s *Server) larkLogin(w http.ResponseWriter, r *http.Request) {
 		problem(w, r, service.Fail(429, "rate_limited", "登录尝试过于频繁"))
 		return
 	}
-	location, state, err := s.S.LarkLoginStart(r.Context(), r.URL.Query().Get("connector_id"), service.Actor{}, "")
+	connectorID := r.URL.Query().Get("connector_id")
+	if connectorID == "" {
+		apps, err := s.S.LarkLoginApps(r.Context())
+		if err != nil {
+			problem(w, r, err)
+			return
+		}
+		if len(apps) == 1 {
+			connectorID = service.Str(apps[0], "id")
+		}
+	}
+	location, state, err := s.S.LarkLoginStart(r.Context(), connectorID, service.Actor{}, "", r.URL.Query().Get("next"))
 	if err != nil {
 		problem(w, r, err)
 		return
@@ -55,7 +66,7 @@ func (s *Server) identityRoutes(api *http.ServeMux) {
 			problem(w, r, service.Forbidden)
 			return
 		}
-		location, state, err := s.S.LarkLoginStart(r.Context(), body.ConnectorID, actor(r), cookie.Value)
+		location, state, err := s.S.LarkLoginStart(r.Context(), body.ConnectorID, actor(r), cookie.Value, "")
 		if err != nil {
 			problem(w, r, err)
 			return
@@ -83,14 +94,17 @@ func (s *Server) larkCallback(w http.ResponseWriter, r *http.Request) {
 	if c, e := r.Cookie("agentowl_session"); e == nil {
 		session = c.Value
 	}
-	token, binding, err := s.S.LarkLoginFinish(r.Context(), state, r.URL.Query().Get("code"), session)
+	res, err := s.S.LarkLoginFinish(r.Context(), state, r.URL.Query().Get("code"), session)
 	path := "/"
-	if binding {
+	if res.NextPath != "" {
+		path = res.NextPath
+	}
+	if res.Binding {
 		path = "/profile?identity_bound=1"
 	}
 	if err != nil {
 		path = "/login"
-		if binding {
+		if res.Binding {
 			path = "/profile"
 		}
 		message := "授权失败"
@@ -99,8 +113,8 @@ func (s *Server) larkCallback(w http.ResponseWriter, r *http.Request) {
 			message = failure.Message
 		}
 		path += "?login_error=" + url.QueryEscape(message)
-	} else if !binding {
-		s.setSession(w, token)
+	} else if !res.Binding {
+		s.setSession(w, res.Token, res.CookieMaxAge)
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }

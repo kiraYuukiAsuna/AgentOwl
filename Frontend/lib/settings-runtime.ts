@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ExecutionSettings, ModelSettings, RunnerCapabilities } from "./api/generated/models/index";
+import type { AuthSettings, ExecutionSettings, ModelSettings, RunnerCapabilities } from "./api/generated/models/index";
 
 const integer = (label: string, min: number, max: number) => z.string()
   .trim()
@@ -157,6 +157,49 @@ export function modelSettingsPayload(values: ModelFormValues, version: number, e
   if (existing?.apiKeyConfigured && normalizeAddress(settings.baseUrl) !== normalizeAddress(existing.baseUrl ?? "") && !apiKey && !settings.clearApiKey)
     throw new Error("更换 API 地址时，请重新填写密钥或选择清除已有密钥");
   return { ...settings, ...(apiKey ? { apiKey } : {}), expectedVersion: version };
+}
+
+export const defaultAccessTokenTtlMinutes = 7 * 24 * 60;
+export const defaultRefreshTokenTtlMinutes = 30 * 24 * 60;
+export const minAuthTokenTtlMinutes = 5;
+export const maxAccessTokenTtlMinutes = 90 * 24 * 60;
+export const maxRefreshTokenTtlMinutes = 180 * 24 * 60;
+
+export type AuthFormValues = {
+  accessTokenTtlMinutes: string;
+  refreshTokenTtlMinutes: string;
+};
+
+export function authFormValues(settings: AuthSettings): AuthFormValues {
+  return {
+    accessTokenTtlMinutes: String(settings.accessTokenTtlMinutes ?? defaultAccessTokenTtlMinutes),
+    refreshTokenTtlMinutes: String(settings.refreshTokenTtlMinutes ?? defaultRefreshTokenTtlMinutes),
+  };
+}
+
+const authSchema = z.object({
+  accessTokenTtlMinutes: integer("Access Token 有效期", minAuthTokenTtlMinutes, maxAccessTokenTtlMinutes),
+  refreshTokenTtlMinutes: integer("Refresh Token 有效期", minAuthTokenTtlMinutes, maxRefreshTokenTtlMinutes),
+}).refine((value) => value.refreshTokenTtlMinutes >= value.accessTokenTtlMinutes, {
+  path: ["refreshTokenTtlMinutes"],
+  message: "Refresh Token 有效期不能小于 Access Token 有效期",
+});
+
+export function authSettingsPayload(values: AuthFormValues, version: number) {
+  return { ...authSchema.parse(values), expectedVersion: version };
+}
+
+export function formatDurationMinutes(raw: string | number): string {
+  const value = typeof raw === "number" ? raw : Number(raw.trim());
+  if (!Number.isInteger(value) || value <= 0) return "无效时长";
+  const days = Math.floor(value / 1440);
+  const hours = Math.floor((value % 1440) / 60);
+  const minutes = value % 60;
+  const parts: string[] = [];
+  if (days > 0) parts.push(`${days} 天`);
+  if (hours > 0) parts.push(`${hours} 小时`);
+  if (minutes > 0 || parts.length === 0) parts.push(`${minutes} 分钟`);
+  return parts.join(" ");
 }
 
 export function settingsValidationMessage(error: unknown): string {
