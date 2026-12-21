@@ -1,3 +1,7 @@
+"use client";
+import { CaseChat } from "@/components/case-chat";
+import { useMe } from "@/lib/api/client";
+import { hasRole } from "@/lib/access";
 import Link from "next/link";
 import { ArrowUpRight, MessageSquare } from "lucide-react";
 import type { CaseEscaped as SupportCase } from "@/lib/api/generated/models";
@@ -5,6 +9,8 @@ import { Empty, label, Priority, Status, Time } from "@/components/common";
 import { caseSourceLabel } from "@/lib/activity-labels";
 import { shortId } from "@/lib/utils";
 export function CaseTable({ items }: { items: SupportCase[] }) {
+  const { data: me } = useMe();
+  const canChat = hasRole(me, "developer");
   if (!items.length)
     return (
       <Empty
@@ -21,6 +27,7 @@ export function CaseTable({ items }: { items: SupportCase[] }) {
             <th className="px-4 py-3 font-medium">状态</th>
             <th className="hidden px-4 py-3 font-medium lg:table-cell">模块 / 类型</th>
             <th className="px-5 py-3 text-right font-medium">最近更新</th>
+            {canChat && <th className="sr-only">AI 对话</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
@@ -59,6 +66,13 @@ export function CaseTable({ items }: { items: SupportCase[] }) {
               <td className="px-5 py-4 text-right">
                 <Time value={item.updatedAt} />
               </td>
+              {canChat && (
+                <td className="w-24 whitespace-nowrap pr-4 text-right">
+                  {item.id && me?.id && (
+                    <CaseChat key={me.id} id={item.id} title={item.title} userId={me.id} compact />
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

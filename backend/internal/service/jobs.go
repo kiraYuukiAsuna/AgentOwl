@@ -347,6 +347,11 @@ func (s *Service) failJob(ctx context.Context, j Data, cause error) error {
 	return s.transaction(context.WithValue(ctx, leaseKey{}, j), func(tx pgx.Tx) error {
 		p := Object(j, "payload")
 		reason := safeError(cause)
+		if Str(j, "kind") == "case_chat" {
+			if err := finishCaseChat(ctx, tx, Str(p, "turn_id"), "", reason); err != nil {
+				return err
+			}
+		}
 		if Str(j, "kind") == "poll_github" {
 			if _, e := tx.Exec(ctx, "UPDATE configs SET data=data||$3::jsonb,updated_at=now() WHERE id=$1 AND kind='channels' AND version=$2", Str(p, "channel_id"), Num(p, "version"), JSON(Data{"poll_last_error": reason})); e != nil {
 				return e

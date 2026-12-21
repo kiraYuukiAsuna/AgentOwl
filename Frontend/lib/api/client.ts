@@ -161,6 +161,9 @@ export const api = {
   dashboard: () => resource().dashboard.get(),
   cases: (q?: ListQuery) => resource().cases.get(query(q)),
   case: (id: string) => resource().cases.byId(id).get(),
+  caseChat: (id: string) => resource().cases.byId(id).chat.get(),
+  askCase: (id: string, question: string) =>
+    resource().cases.byId(id).chat.post({ question }),
   createCase: (body: CaseEscaped) => resource().cases.post(body),
   updateCase: (id: string, body: CaseEscaped) =>
     resource().cases.byId(id).patch(body),

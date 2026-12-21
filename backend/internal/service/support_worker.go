@@ -32,6 +32,8 @@ func (s *Service) ProcessSupportJob(ctx context.Context, kind string, p Data) er
 		return s.evaluateAdmission(ctx, Str(p, "case_id"), Str(p, "request_key"))
 	case "ingest_event":
 		return s.consumeSupportEvent(ctx, Str(p, "event_id"))
+	case "case_chat":
+		return s.answerCaseChat(ctx, Str(p, "turn_id"))
 	case "classify":
 		return s.classifySupport(ctx, p)
 	case "answer":

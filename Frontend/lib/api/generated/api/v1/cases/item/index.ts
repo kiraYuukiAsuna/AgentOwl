@@ -8,6 +8,8 @@ import { ActionsRequestBuilderRequestsMetadata, type ActionsRequestBuilder } fro
 // @ts-ignore
 import { AttachmentsRequestBuilderNavigationMetadata, type AttachmentsRequestBuilder } from './attachments/index.js';
 // @ts-ignore
+import { ChatRequestBuilderRequestsMetadata, type ChatRequestBuilder } from './chat/index.js';
+// @ts-ignore
 import { DevelopmentConfirmationsRequestBuilderRequestsMetadata, type DevelopmentConfirmationsRequestBuilder } from './developmentConfirmations/index.js';
 // @ts-ignore
 import { EventsRequestBuilderRequestsMetadata, type EventsRequestBuilder } from './events/index.js';
@@ -32,6 +34,10 @@ export interface CasesItemRequestBuilder extends BaseRequestBuilder<CasesItemReq
      * The attachments property
      */
     get attachments(): AttachmentsRequestBuilder;
+    /**
+     * The chat property
+     */
+    get chat(): ChatRequestBuilder;
     /**
      * The developmentConfirmations property
      */
@@ -90,6 +96,9 @@ export const CasesItemRequestBuilderNavigationMetadata: Record<Exclude<keyof Cas
     },
     attachments: {
         navigationMetadata: AttachmentsRequestBuilderNavigationMetadata,
+    },
+    chat: {
+        requestsMetadata: ChatRequestBuilderRequestsMetadata,
     },
     developmentConfirmations: {
         requestsMetadata: DevelopmentConfirmationsRequestBuilderRequestsMetadata,

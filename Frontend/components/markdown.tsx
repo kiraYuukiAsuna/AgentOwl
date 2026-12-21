@@ -208,6 +208,7 @@ const MARKDOWN_COMPONENTS: Components = {
 };
 
 export interface MarkdownProps {
+  hideImages?: boolean;
   content?: string | null;
   variant?: "default" | "article" | "compact";
   empty?: string;
@@ -216,6 +217,7 @@ export interface MarkdownProps {
 
 export const Markdown = memo(function Markdown({
   content,
+  hideImages,
   variant = "default",
   empty,
   className,
@@ -236,6 +238,7 @@ export const Markdown = memo(function Markdown({
       )}
     >
       <ReactMarkdown
+        disallowedElements={hideImages ? ["img"] : undefined}
         remarkPlugins={REMARK_PLUGINS}
         urlTransform={markdownUrlTransform}
         components={MARKDOWN_COMPONENTS}

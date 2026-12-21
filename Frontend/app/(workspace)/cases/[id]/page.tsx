@@ -45,6 +45,7 @@ import { SearchSelect } from "@/components/search-select";
 import { cn, shortId, objectData } from "@/lib/utils";
 import { KnowledgeEditor } from "@/components/knowledge-editor";
 import { CaseAttachments } from "@/components/case-attachments";
+import { CaseChat } from "@/components/case-chat";
 import { CaseFeedback } from "@/components/case-feedback";
 import { ActivityMarker, activityDotClass } from "@/components/activity-marker";
 import { Markdown } from "@/components/markdown";
@@ -167,6 +168,9 @@ export default function CaseDetailPage() {
         action={
           canWrite && (
             <>
+              {canDevelop && me?.id && (
+                <CaseChat key={me.id + id} id={id} title={item.title} userId={me.id} />
+              )}
               <Button
                 variant="outline"
                 disabled={!!busy}

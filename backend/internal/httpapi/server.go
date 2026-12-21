@@ -148,6 +148,12 @@ func (s *Server) Handler() http.Handler {
 	s.action(api, "cases", "actions", 200, func(ctx context.Context, tx pgx.Tx, a service.Actor, id string, b service.Data) (service.Data, error) {
 		return s.S.CaseAction(ctx, tx, a, id, b)
 	})
+	api.HandleFunc("GET /api/v1/cases/{id}/chat", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) {
+			return s.S.CaseChat(r.Context(), actor(r), r.PathValue("id"))
+		})
+	})
+	s.action(api, "cases", "chat", 202, s.S.AskCase)
 	s.action(api, "cases", "feedback", 200, s.S.Feedback)
 	s.action(api, "cases", "relations", 200, s.S.Relate)
 	s.action(api, "cases", "reply-drafts", 202, s.S.CreateReply)

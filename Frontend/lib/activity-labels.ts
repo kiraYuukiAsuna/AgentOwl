@@ -69,7 +69,7 @@ export function activityAction(action?: string | null, resource?: string | null)
   return actions[action ?? ""] ?? action ?? "其他操作";
 }
 export const backgroundJobs: Record<string, string> = {
-  classify: "识别问题类型", answer: "生成回复草稿", generate_reply: "生成回复草稿",
+  case_chat: "问题 AI 对话", classify: "识别问题类型", answer: "生成回复草稿", generate_reply: "生成回复草稿",
   prepare_step: "准备开发阶段", execute_approval: "执行已批准的操作", poll_run: "检查开发运行结果",
   stop_task: "停止开发任务", dispatch_external: "提交平台操作", reconcile_external: "核对平台操作结果",
   sync_source: "同步知识来源", sync_channel: "同步渠道消息", notify: "通知负责人", notify_owner: "通知负责人",

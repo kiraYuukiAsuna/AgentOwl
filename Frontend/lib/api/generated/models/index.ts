@@ -419,6 +419,30 @@ export interface CapabilityStatus extends Parsable {
 export type CapabilityStatus_status = (typeof CapabilityStatus_statusObject)[keyof typeof CapabilityStatus_statusObject];
 export interface Case_environment extends AdditionalDataHolder, Parsable {
 }
+export interface CaseChat extends AdditionalDataHolder, Parsable {
+    /**
+     * The items property
+     */
+    items?: CaseChatTurn[] | null;
+}
+export interface CaseChatTurn extends AdditionalDataHolder, Parsable {
+    /**
+     * The answer property
+     */
+    answer?: string | null;
+    /**
+     * The error property
+     */
+    errorEscaped?: string | null;
+    /**
+     * The id property
+     */
+    id?: string | null;
+    /**
+     * The question property
+     */
+    question?: string | null;
+}
 export interface CaseEscaped extends Parsable {
     /**
      * The assignee_id property
@@ -526,6 +550,12 @@ export interface CaseList extends Parsable {
      * The total property
      */
     total?: number | null;
+}
+export interface CaseQuestion extends AdditionalDataHolder, Parsable {
+    /**
+     * The question property
+     */
+    question?: string | null;
 }
 export interface Channel extends Parsable {
     /**
@@ -1107,6 +1137,24 @@ export function createCase_environmentFromDiscriminatorValue(parseNode: ParseNod
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CaseChat}
+ */
+// @ts-ignore
+export function createCaseChatFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCaseChat;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CaseChatTurn}
+ */
+// @ts-ignore
+export function createCaseChatTurnFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCaseChatTurn;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {CaseEscaped}
  */
 // @ts-ignore
@@ -1121,6 +1169,15 @@ export function createCaseEscapedFromDiscriminatorValue(parseNode: ParseNode | u
 // @ts-ignore
 export function createCaseListFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoCaseList;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CaseQuestion}
+ */
+// @ts-ignore
+export function createCaseQuestionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCaseQuestion;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2373,6 +2430,31 @@ export function deserializeIntoCase_environment(case_environment: Partial<Case_e
 }
 /**
  * The deserialization information for the current model
+ * @param CaseChat The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCaseChat(caseChat: Partial<CaseChat> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { caseChat.items = n.getCollectionOfObjectValues<CaseChatTurn>(createCaseChatTurnFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CaseChatTurn The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCaseChatTurn(caseChatTurn: Partial<CaseChatTurn> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "answer": n => { caseChatTurn.answer = n.getStringValue(); },
+        "error": n => { caseChatTurn.errorEscaped = n.getStringValue(); },
+        "id": n => { caseChatTurn.id = n.getStringValue(); },
+        "question": n => { caseChatTurn.question = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param CaseEscaped The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -2415,6 +2497,17 @@ export function deserializeIntoCaseList(caseList: Partial<CaseList> | undefined 
         "items": n => { caseList.items = n.getCollectionOfObjectValues<CaseEscaped>(createCaseEscapedFromDiscriminatorValue); },
         "next_cursor": n => { caseList.nextCursor = n.getStringValue(); },
         "total": n => { caseList.total = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CaseQuestion The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCaseQuestion(caseQuestion: Partial<CaseQuestion> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "question": n => { caseQuestion.question = n.getStringValue(); },
     }
 }
 /**
@@ -5860,6 +5953,33 @@ export function serializeCase_environment(writer: SerializationWriter, case_envi
 }
 /**
  * Serializes information the current object
+ * @param CaseChat The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCaseChat(writer: SerializationWriter, caseChat: Partial<CaseChat> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!caseChat || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<CaseChatTurn>("items", caseChat.items, serializeCaseChatTurn);
+    writer.writeAdditionalData(caseChat.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param CaseChatTurn The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCaseChatTurn(writer: SerializationWriter, caseChatTurn: Partial<CaseChatTurn> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!caseChatTurn || isSerializingDerivedType) { return; }
+    writer.writeStringValue("answer", caseChatTurn.answer);
+    writer.writeStringValue("error", caseChatTurn.errorEscaped);
+    writer.writeStringValue("id", caseChatTurn.id);
+    writer.writeStringValue("question", caseChatTurn.question);
+    writer.writeAdditionalData(caseChatTurn.additionalData);
+}
+/**
+ * Serializes information the current object
  * @param CaseEscaped The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -5903,6 +6023,18 @@ export function serializeCaseList(writer: SerializationWriter, caseList: Partial
     writer.writeCollectionOfObjectValues<CaseEscaped>("items", caseList.items, serializeCaseEscaped);
     writer.writeStringValue("next_cursor", caseList.nextCursor);
     writer.writeNumberValue("total", caseList.total);
+}
+/**
+ * Serializes information the current object
+ * @param CaseQuestion The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCaseQuestion(writer: SerializationWriter, caseQuestion: Partial<CaseQuestion> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!caseQuestion || isSerializingDerivedType) { return; }
+    writer.writeStringValue("question", caseQuestion.question);
+    writer.writeAdditionalData(caseQuestion.additionalData);
 }
 /**
  * Serializes information the current object
