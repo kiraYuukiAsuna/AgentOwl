@@ -169,15 +169,15 @@ python3 script/lark_sync.py --chat-id oc_xxx
 
 #### 工作区 bytedcli 与 LogID
 
-**Skill 加载**：bytedcli Worker 从固定版本的 npm 包递归打包 `package/skills/` 下的全部 `SKILL.md`，包括嵌套 skill。同名文档用各自的相对目录区分（如 `bytedcli` 和 `doubao-bytedcli`）。独立对话和问题对话均可使用：模型先看到可选名称，再按名称和可选关键词读取一份文档节选。升级包后不需要逐项维护清单。不加载其他附件，不执行命令，不需要 ByteCloud 登录；普通 Worker 没有这些文档时照常回答。
+**Agent 与 Skill**：网页对话、工单、飞书归档、PR 摘要、任务评估和开发 Runner 共用一个 Eino Agent 执行循环和工具目录。工具按本次可用资源绑定，而非按页面配置：有仓库快照即可列、搜、读文件；有 GitHub 仓库连接可读 PR；有冻结任务上下文可读其引用；只有获批编辑任务能写入指定路径。独立对话恰好有一个可见且启用的仓库时自动绑定，多个时不猜。使用 bytedcli Compose 覆盖时，Worker 和 Runner 从同一固定版本的 npm 包打包 `package/skills/` 下全部 `SKILL.md`。无论入口，`skill` 按名称和可选关键词读文档，不执行命令，不读取实时数据或凭据。普通镜像没有这些文档时，其他工具仍可使用。
 
 **团队登录**：管理员在「设置 → bytedcli」点「登录 ByteCloud」，打开官方授权页即可，无需预先查询或填写用户名。Worker 自动检查授权并从 `auth userinfo` 取得实际账号；发起管理员核对页面显示的是获准共享的团队账号后，点「确认共享」。确认前、超时或断开后均不可调用。仅需登录一次，凭据只存于 Worker 的 `deploy/data/bytedcli-profiles/`（Worker UID，权限 `0700`）；不要挂到 Runner、Web 或 API，备份按凭据处理。断开只清除本机授权，不注销其他设备上的会话。
 
-**LogID**：独立 AI 对话收到单个 LogID 时，只在你可见的问题标题、描述和摘要中匹配，最多返回最近更新的 5 个问题，不调用模型或日志平台。问题对话或带说明的提问可分析已有资料。需要实时日志时，请在 Argos 用本人获准的身份查询，再贴脱敏片段。ByteCloud 登录不代替 StreamLog 接口审批。
+**LogID**：独立 AI 对话收到单个 LogID 时，将最多 5 个可见的关联问题作为上下文，仍交给同一 Agent 回答。关联问题不是实时日志。当前工具目录没有 bytedcli 命令执行器。
 
 飞书、GitHub、工单、回复和开发任务不再按 LogID 自动查日志。历史记录和已保存的密钥密文不删除；应用不再读取旧日志配置，诊断缓存到期清理。依赖旧日志证据的待执行回复和步骤须重新生成。
 
-**部署**：Worker 使用 `@bytedance-dev/bytedcli@0.223.0`，Docker 沿用 `deploy/compose.argos.yaml` 文件名。升级使用同一 Compose 项目及 `--env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml` 更新 API、Web 和 Worker。
+**部署**：Worker 使用 `@bytedance-dev/bytedcli@0.223.0`；Runner 的覆盖镜像仅复制同一套 Skill 文档，不复制 CLI 和团队凭据。升级使用原 Compose 项目及 `--env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml`；启用了 Runner 的环境也需按既有流程更新 `runner-controller`，否则运行中的旧镜像不会获得新工具目录。
 
 ## 5. 模型与任务执行
 

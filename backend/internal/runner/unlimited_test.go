@@ -319,7 +319,7 @@ func TestUnlimitedModelContextAndFileToolOutput(t *testing.T) {
 		}
 		return einoFinalReply("Inspected the source. Tests not run."), nil
 	})
-	chat := &agentChatModel{session: session}
+	chat := integration.AgentModel{Complete: session.complete}
 	if _, err := chat.Generate(ctx, []*schema.Message{schema.UserMessage(strings.Repeat(output, 4))}); err != nil || !called {
 		t.Fatal("unlimited model context rejected before provider", err)
 	}

@@ -1,4 +1,4 @@
-package service
+package integration
 
 import (
 	"context"
@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"path"
 	"slices"
 	"strings"
 
-	"agentowl/backend/internal/integration"
 	"github.com/cloudwego/eino/adk/filesystem"
 	"github.com/cloudwego/eino/adk/middlewares/skill"
 )
@@ -20,12 +20,25 @@ type packagedChatSkill struct {
 	backend skill.Backend
 }
 
-type chatSkillLibrary struct {
-	docs map[string]packagedChatSkill
-	tool integration.ToolDefinition
+type SkillLibrary struct {
+	docs       map[string]packagedChatSkill
+	Definition ToolDefinition
 }
 
-func (s *Service) LoadChatSkills(ctx context.Context, source fs.FS) error {
+func PackagedSkills(ctx context.Context) (*SkillLibrary, error) {
+	dir := os.Getenv("AGENTOWL_CHAT_SKILLS_DIR")
+	if dir == "" {
+		return nil, nil
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return LoadSkills(ctx, root.FS())
+}
+
+func LoadSkills(ctx context.Context, source fs.FS) (*SkillLibrary, error) {
 	dirs := make(map[string]packagedChatSkill)
 	nameCount := make(map[string]int)
 	err := fs.WalkDir(source, ".", func(filename string, entry fs.DirEntry, err error) error {
@@ -58,10 +71,10 @@ func (s *Service) LoadChatSkills(ctx context.Context, source fs.FS) error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if len(dirs) == 0 {
-		return fmt.Errorf("no packaged SKILL.md files")
+		return nil, fmt.Errorf("no packaged SKILL.md files")
 	}
 	docs := make(map[string]packagedChatSkill, len(dirs))
 	for dir, doc := range dirs {
@@ -71,16 +84,19 @@ func (s *Service) LoadChatSkills(ctx context.Context, source fs.FS) error {
 		}
 		docs[id] = doc
 	}
-	s.chatSkills = &chatSkillLibrary{docs: docs, tool: integration.ToolDefinition{
+	params, err := json.Marshal(map[string]any{"type": "object", "additionalProperties": false, "required": []string{"skill"}, "properties": map[string]any{
+		"skill": map[string]any{"type": "string", "enum": slices.Sorted(maps.Keys(docs))}, "keyword": map[string]any{"type": "string", "maxLength": 100},
+	}})
+	if err != nil {
+		return nil, err
+	}
+	return &SkillLibrary{docs: docs, Definition: ToolDefinition{
 		Name: "skill", Description: "从 skill 可选名称中选择对应业务域；不确定时选 bytedcli 并用 keyword 定位业务或子命令。只读取文档，不执行命令，不读取实时数据。",
-		Parameters: JSON(Data{"type": "object", "additionalProperties": false, "required": []string{"skill"}, "properties": Data{
-			"skill": Data{"type": "string", "enum": slices.Sorted(maps.Keys(docs))}, "keyword": Data{"type": "string", "maxLength": 100},
-		}}),
-	}}
-	return nil
+		Parameters: params,
+	}}, nil
 }
 
-func (lib *chatSkillLibrary) read(ctx context.Context, args json.RawMessage) (string, error) {
+func (lib *SkillLibrary) Read(ctx context.Context, args json.RawMessage) (string, error) {
 	var input struct{ Skill, Keyword string }
 	if err := json.Unmarshal(args, &input); err != nil {
 		return "", err
@@ -106,7 +122,7 @@ func (lib *chatSkillLibrary) read(ctx context.Context, args json.RawMessage) (st
 	}
 	const limit = 16 << 10
 	if len(body) > limit {
-		body = boundedText(body, limit) + "\n[文档节选，后文省略]"
+		body = strings.ToValidUTF8(body[:limit], "") + "\n[文档节选，后文省略]"
 	}
 	return body, nil
 }

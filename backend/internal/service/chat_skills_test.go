@@ -23,7 +23,8 @@ func fixtureSkills(t *testing.T, s *Service) {
 		"doubao-bytedcli/SKILL.md":      {Data: []byte("---\nname: bytedcli\ndescription: CLI\n---\n豆包版文档")},
 		"d2c/references/figma/SKILL.md": {Data: []byte("---\nname: figma-index\ndescription: 设计稿索引\n---\n嵌套文档")},
 	}
-	if err := s.LoadChatSkills(t.Context(), files); err != nil {
+	var err error
+	if s.Skills, err = integration.LoadSkills(t.Context(), files); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -39,15 +40,15 @@ func TestPackagedChatSkills(t *testing.T) {
 		{`{"skill":"doubao-bytedcli"}`, "豆包版文档"},
 		{`{"skill":"figma-index"}`, "嵌套文档"},
 	} {
-		got, err := s.chatSkills.read(t.Context(), []byte(test.args))
+		got, err := s.Skills.Read(t.Context(), []byte(test.args))
 		if err != nil || !strings.Contains(got, test.want) || len(got) > 17<<10 {
 			t.Fatalf("read %s: len=%d, err=%v", test.args, len(got), err)
 		}
 	}
-	if _, err := s.chatSkills.read(t.Context(), []byte(`{"skill":"../log/secret.md"}`)); err == nil {
+	if _, err := s.Skills.Read(t.Context(), []byte(`{"skill":"../log/secret.md"}`)); err == nil {
 		t.Fatal("accepted a filename instead of a skill name")
 	}
-	if err := s.LoadChatSkills(t.Context(), fstest.MapFS{"bad/SKILL.md": {Data: []byte("no metadata")}}); err == nil {
+	if _, err := integration.LoadSkills(t.Context(), fstest.MapFS{"bad/SKILL.md": {Data: []byte("no metadata")}}); err == nil {
 		t.Fatal("accepted malformed SKILL.md")
 	}
 }
@@ -67,14 +68,14 @@ func TestBytedCLIReleaseSkills(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{}
-	if err := s.LoadChatSkills(t.Context(), source); err != nil {
+	lib, err := integration.LoadSkills(t.Context(), source)
+	if err != nil {
 		t.Fatal(err)
 	}
 	var params struct {
 		Properties struct{ Skill struct{ Enum []string } }
 	}
-	if err := json.Unmarshal(s.chatSkills.tool.Parameters, &params); err != nil {
+	if err := json.Unmarshal(lib.Definition.Parameters, &params); err != nil {
 		t.Fatal(err)
 	}
 	names := params.Properties.Skill.Enum
@@ -82,12 +83,12 @@ func TestBytedCLIReleaseSkills(t *testing.T) {
 		t.Fatalf("advertised %d skills for %d SKILL.md files", len(names), paths)
 	}
 	for _, name := range names {
-		got, err := s.chatSkills.read(t.Context(), JSON(Data{"skill": name}))
+		got, err := lib.Read(t.Context(), JSON(Data{"skill": name}))
 		if err != nil || got == "" {
 			t.Fatalf("reading %s: %v", name, err)
 		}
 	}
-	t.Logf("read all %d packaged skills; tool definition: %d bytes", paths, len(JSON(s.chatSkills.tool)))
+	t.Logf("read all %d packaged skills; tool definition: %d bytes", paths, len(JSON(lib.Definition)))
 }
 
 func TestChatSkillToolTurns(t *testing.T) {
@@ -108,7 +109,10 @@ func TestChatSkillToolTurns(t *testing.T) {
 			return
 		}
 		last := req.Messages[len(req.Messages)-1]
-		if len(req.Tools) > 0 {
+		if strings.Contains(req.Messages[0].Content, "未调用 Argos 或 StreamLog") {
+			t.Error("system prompt asserted a log lookup outcome")
+		}
+		if len(req.Tools) > 0 && last.Role != "tool" {
 			if len(req.Tools) != 1 || req.Tools[0].Function.Name != "skill" || !strings.Contains(string(req.Tools[0].Function.Parameters), `"figma-index"`) || strings.Contains(string(JSON(req.Tools)), "CLI 示例") {
 				t.Error("expected only the skill catalog")
 			}
@@ -126,7 +130,7 @@ func TestChatSkillToolTurns(t *testing.T) {
 	}))
 	defer model.Close()
 	saveModelSettingTest(t, s, actor, Data{"expected_version": 0, "enabled": true, "allow_http": true, "base_url": model.URL, "model_name": "test"})
-	for _, turn := range []Data{{"chat_id": ID(), "question": "日志用法"}, {"case_id": caseID, "question": "日志用法"}, {"chat_id": ID(), "question": "普通模型"}} {
+	for _, turn := range []Data{{"chat_id": ID(), "question": sampleLogID + " 看一下"}, {"case_id": caseID, "question": sampleLogID}, {"chat_id": ID(), "question": "普通模型"}} {
 		turn["principal"] = Data{"active": true, "role": actor.Role, "id": actor.ID}
 		answer, err := s.generateCaseChat(ctx, turn)
 		if err != nil || answer != "答复" {
@@ -135,5 +139,73 @@ func TestChatSkillToolTurns(t *testing.T) {
 	}
 	if got := supportCount(t, s, "SELECT COALESCE(sum(actual),0) FROM budget_reservations WHERE status='settled'"); got != 39 {
 		t.Fatalf("charged %d tokens, want 39", got)
+	}
+}
+
+func TestAgentRepositoryUsesOnlyBoundOrAccessibleRepository(t *testing.T) {
+	s, admin := testService(t)
+	ctx := t.Context()
+	repoID := supportConfig(t, s, "repositories", Data{"name": "repo", "owner": "org", "repo": "one", "enabled": true}, nil)
+	dev := Actor{ID: ID(), Role: "developer"}
+	check := func(actor Actor, want string) {
+		t.Helper()
+		repo, err := s.agentRepository(ctx, nil, "", &actor)
+		if err != nil || (repo == nil) != (want == "") || repo != nil && Str(repo.repo, "id") != want {
+			t.Fatalf("repository selection: repo=%v error=%v", repo != nil, err)
+		}
+	}
+	check(dev, "")
+	dev.RepositoryIDs = []string{repoID}
+	check(dev, repoID)
+	supportConfig(t, s, "repositories", Data{"name": "another", "owner": "org", "repo": "two", "enabled": true}, nil)
+	check(dev, repoID)
+	check(admin, "")
+}
+
+func TestStructuredAgentAndSupportReadSameSkill(t *testing.T) {
+	s, _ := testService(t)
+	fixtureSkills(t, s)
+	var schemas []string
+	var catalogs []string
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Tools    json.RawMessage
+			Messages []integration.ChatMessage
+			Format   struct {
+				Schema struct{ Name string } `json:"json_schema"`
+			} `json:"response_format"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		last := req.Messages[len(req.Messages)-1]
+		if last.Role != "tool" {
+			schemas = append(schemas, req.Format.Schema.Name)
+			catalogs = append(catalogs, string(req.Tools))
+			_, _ = w.Write([]byte(`{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"doc","type":"function","function":{"name":"skill","arguments":"{\"skill\":\"bytedcli\"}"}}]}}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`))
+			return
+		}
+		if last.ToolCallID != "doc" || !strings.Contains(last.Content, "标准版文档") {
+			t.Error("skill result missing")
+		}
+		content := `{"in_scope":true,"module":"cli","summary":"documented","highlights":[]}`
+		if req.Format.Schema.Name == "support_answer" {
+			content = `{"disposition":"clarify","text":"需要更多证据","citation_ids":[],"missing_info":["实际结果"]}`
+		}
+		_ = json.NewEncoder(w).Encode(Data{"choices": []Data{{"finish_reason": "stop", "message": Data{"role": "assistant", "content": content}}}, "usage": Data{"prompt_tokens": 6, "completion_tokens": 2, "total_tokens": 8}})
+	}))
+	defer up.Close()
+	model, err := integration.NewModelClient(integration.ModelConfig{BaseURL: up.URL, Model: "test", AllowHTTP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, usage, err := s.budgetedAgent(model, 10000, nil, "").SummarizePullRequest(t.Context(), "example")
+	if err != nil || usage.TotalTokens != 13 {
+		t.Fatal(usage, err)
+	}
+	_, usage, _, err = s.answerWithCodeAgent(t.Context(), model, integration.AnswerInput{Question: "怎么用"}, nil, 10000)
+	if err != nil || usage.TotalTokens != 13 || strings.Join(schemas, ",") != "pr_summary,support_answer" || catalogs[0] != catalogs[1] {
+		t.Fatal(schemas, usage, err)
 	}
 }

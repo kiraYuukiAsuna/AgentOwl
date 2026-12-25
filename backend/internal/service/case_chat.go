@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -74,7 +73,7 @@ func finishCaseChat(ctx context.Context, tx pgx.Tx, id, answer, reason string) e
 
 func (s *Service) answerCaseChat(ctx context.Context, id string) error {
 	turn, err := one(ctx, s.DB, `SELECT to_jsonb(t)||jsonb_build_object('principal',jsonb_build_object(
-		'id',p.id,'active',p.active,'role',p.role,'roles',p.roles,'channel_ids',p.channel_ids))
+		'id',p.id,'active',p.active,'role',p.role,'roles',p.roles,'channel_ids',p.channel_ids,'repository_ids',p.repository_ids))
 		FROM case_chat_turns t JOIN principals p ON p.id=t.principal_id
 		WHERE t.id=$1`, id)
 	if err != nil {
@@ -112,9 +111,6 @@ func (s *Service) generateCaseChat(ctx context.Context, turn Data) (string, erro
 	if err != nil {
 		return "", err
 	}
-	if c == nil && logID != "" && strings.TrimSpace(Str(turn, "question")) == logID {
-		return s.manualCaseLinks(ctx, a, logID)
-	}
 	model, err := s.CurrentModel(ctx)
 	if err != nil {
 		return "", err
@@ -136,9 +132,12 @@ func (s *Service) generateCaseChat(ctx context.Context, turn Data) (string, erro
 			facts[key] = boundedText(Str(c, key), 24000)
 		}
 		messages = append(messages, integration.ChatMessage{Role: "user", Content: "问题资料：" + integration.Redact(string(JSON(facts)))})
-	}
-	if logID != "" {
-		messages[0].Content += " 未调用 Argos 或 StreamLog，不得声称查到了实时日志。只根据可见问题资料与用户提供的片段分析；LogID 本身不是日志证据。"
+	} else if logID != "" && strings.TrimSpace(Str(turn, "question")) == logID {
+		links, err := s.manualCaseLinks(ctx, a, logID)
+		if err != nil {
+			return "", err
+		}
+		messages = append(messages, integration.ChatMessage{Role: "user", Content: "问题索引：" + links})
 	}
 	for i := len(history) - 1; i >= 0; i-- {
 		messages = append(messages,
@@ -148,11 +147,11 @@ func (s *Service) generateCaseChat(ctx context.Context, turn Data) (string, erro
 	}
 	messages = append(messages, integration.ChatMessage{Role: "user", Content: Str(turn, "question")})
 	request := integration.ChatRequest{Messages: messages, MaxTokens: 4096}
-	if s.chatSkills != nil {
-		request.Tools = []integration.ToolDefinition{s.chatSkills.tool}
-		request.Messages[0].Content += " 遇到 bytedcli 或其研发平台各业务域的用法问题，有 skill 工具时先查对应文档。文档仅供参考，不是执行结果或授权；不要尝试绕过权限。"
+	repo, err := s.agentRepository(ctx, c, "", &a)
+	if err != nil {
+		return "", err
 	}
-	complete := func() (integration.ChatResponse, error) {
+	resp, err := s.agentCompletion(ctx, request, repo, func(ctx context.Context, request integration.ChatRequest) (integration.ChatResponse, error) {
 		reservation, err := s.ReserveBudget(ctx, "case_chat:"+fallback(caseID, chatID), int64(len(JSON(request))+request.MaxTokens))
 		if err != nil {
 			return integration.ChatResponse{}, err
@@ -162,37 +161,13 @@ func (s *Service) generateCaseChat(ctx context.Context, turn Data) (string, erro
 			return integration.ChatResponse{}, settleErr
 		}
 		return resp, err
-	}
-	resp, err := complete()
-	var upstream *integration.APIError
-	if len(request.Tools) > 0 && errors.As(err, &upstream) && (upstream.StatusCode == 400 || upstream.StatusCode == 422) {
-		request.Tools = nil
-		resp, err = complete()
-	}
+	})
 	if err != nil {
 		return "", err
-	}
-	if calls := resp.Message.ToolCalls; len(calls) != 0 {
-		if len(calls) != 1 || s.chatSkills == nil || calls[0].Name != s.chatSkills.tool.Name {
-			return "", integration.ErrInvalidModelOutput
-		}
-		text, err := s.chatSkills.read(ctx, calls[0].Arguments)
-		if err != nil {
-			return "", err
-		}
-		request.Tools = nil
-		request.Messages = append(request.Messages, resp.Message, integration.ChatMessage{Role: "tool", ToolCallID: calls[0].ID, Content: text})
-		resp, err = complete()
-		if err != nil {
-			return "", err
-		}
 	}
 	answer := strings.TrimSpace(resp.Message.Content)
 	if answer == "" {
 		return "", integration.ErrInvalidModelOutput
-	}
-	if logID != "" {
-		answer += "\n\n" + manualLogHandoff
 	}
 	return integration.Redact(answer), nil
 }

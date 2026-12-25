@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"agentowl/backend/internal/integration"
 	"agentowl/backend/internal/runner"
 )
 
@@ -66,7 +67,11 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	controller, err := runner.NewController(runner.Config{DataRoot: env("RUNNER_DATA_ROOT", "/runner"), HostDataRoot: os.Getenv("RUNNER_HOST_DATA_ROOT"), SettingsProvider: callback, ContextProvider: callback, AllowedImages: split(os.Getenv("RUNNER_ALLOWED_IMAGES")), MaxStoredBytes: storedBytes, MinFreeBytes: int64(number("RUNNER_MIN_FREE_MB", 256)) << 20}, runner.NewEngine(env("RUNNER_DOCKER_SOCKET", "/runner/control/docker.sock")), callback, nil)
+	skills, err := integration.PackagedSkills(context.Background())
+	if err != nil {
+		return err
+	}
+	controller, err := runner.NewController(runner.Config{Skills: skills, DataRoot: env("RUNNER_DATA_ROOT", "/runner"), HostDataRoot: os.Getenv("RUNNER_HOST_DATA_ROOT"), SettingsProvider: callback, ContextProvider: callback, AllowedImages: split(os.Getenv("RUNNER_ALLOWED_IMAGES")), MaxStoredBytes: storedBytes, MinFreeBytes: int64(number("RUNNER_MIN_FREE_MB", 256)) << 20}, runner.NewEngine(env("RUNNER_DOCKER_SOCKET", "/runner/control/docker.sock")), callback, nil)
 	if err != nil {
 		return err
 	}

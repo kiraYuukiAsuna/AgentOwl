@@ -26,6 +26,7 @@ type Model interface {
 }
 
 type Config struct {
+	Skills           *integration.SkillLibrary
 	DataRoot         string
 	HostDataRoot     string
 	ResourceLimits   string

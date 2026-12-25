@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"agentowl/backend/internal/integration"
@@ -28,6 +29,41 @@ func einoFinalReply(content string) integration.ChatResponse {
 		FinishReason: "stop",
 		Usage:        integration.Usage{PromptTokens: 100, CompletionTokens: 20, TotalTokens: 120},
 		Message:      integration.ChatMessage{Role: "assistant", Content: content},
+	}
+}
+
+func TestRunnerReadsSharedSkillAndSnapshot(t *testing.T) {
+	lib, err := integration.LoadSkills(t.Context(), fstest.MapFS{"bytedcli/SKILL.md": {Data: []byte("---\nname: bytedcli\ndescription: CLI reference\n---\nfixture skill text")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var turns atomic.Int32
+	controller, _, _ := fixture(t, modelFunc(func(_ context.Context, req integration.ChatRequest) (integration.ChatResponse, error) {
+		if turns.Add(1) == 1 {
+			return einoToolReply(
+				integration.ToolCall{ID: "skill1", Name: "skill", Arguments: json.RawMessage(`{"skill":"bytedcli"}`)},
+				integration.ToolCall{ID: "search1", Name: "search_files", Arguments: json.RawMessage(`{"query":"main"}`)},
+				integration.ToolCall{ID: "read1", Name: "read_file", Arguments: json.RawMessage(`{"path":"main.go","start_line":1,"end_line":1}`)},
+			), nil
+		}
+		results := map[string]string{}
+		for _, msg := range req.Messages {
+			if msg.Role == "tool" {
+				results[msg.ToolCallID] = msg.Content
+			}
+		}
+		if !strings.Contains(results["skill1"], "fixture skill text") || !strings.Contains(results["search1"], "main.go") || results["read1"] != "package main" {
+			t.Error(results)
+		}
+		return einoFinalReply("Read the source."), nil
+	}))
+	controller.cfg.Skills = lib
+	spec := specFor("plan")
+	if _, err := controller.Start(t.Context(), spec); err != nil {
+		t.Fatal(err)
+	}
+	if run := waitTerminal(t, controller, spec.RunID); run.State != "succeeded" || run.Result.ToolCalls != 3 {
+		t.Fatal(run.State, run.Result)
 	}
 }
 
@@ -262,7 +298,7 @@ func TestEinoRealModelClientPreservesProtocolAndUsage(t *testing.T) {
 				seenContext := map[string]bool{}
 				for _, tool := range request.Tools {
 					switch tool.Function.Name {
-					case "read_file", "list_files":
+					case "read_file", "list_files", "search_files":
 						if tool.Function.Name == "read_file" {
 							seenRead = true
 							parameters := tool.Function.Parameters

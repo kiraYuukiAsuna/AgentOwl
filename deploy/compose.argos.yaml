@@ -1,4 +1,8 @@
 services:
+  runner-controller:
+    build:
+      target: bytedcli-runner
+    image: agentowl-bytedcli-runner:0.1.0
   worker:
     build:
       target: bytedcli-worker

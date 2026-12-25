@@ -137,7 +137,7 @@ func (s *Service) evaluateAdmission(ctx context.Context, caseID string, requestK
 	if Str(evaluation, "state") != "pending" {
 		return nil
 	}
-	result, assessErr := s.assessRuntime(ctx, "admission:"+Str(evaluation, "id"), string(JSON(snapshot)), admissionSchema)
+	result, assessErr := s.assessRuntime(ctx, "admission:"+Str(evaluation, "id"), string(JSON(snapshot)), admissionSchema, c, "")
 	return s.transaction(ctx, func(tx pgx.Tx) error {
 		if e := lockExecutionSettings(ctx, tx); e != nil {
 			return e

@@ -70,7 +70,7 @@ func TestManualLogCaseVisibility(t *testing.T) {
 	lookup := func(id string) string {
 		t.Helper()
 		answer, err := s.manualCaseLinks(t.Context(), dev, id)
-		if err != nil || !strings.Contains(answer, manualLogHandoff) || strings.Contains(answer, "private-title") {
+		if err != nil || strings.Contains(answer, "Argos") || strings.Contains(answer, "private-title") {
 			t.Fatal(answer, err)
 		}
 		return answer

@@ -129,11 +129,12 @@ func (s *Service) analyzeLarkThread(ctx context.Context, p Data) error {
 			facts["oncall_scopes"] = scopes
 		}
 		input := "<agentowl_context>" + string(JSON(facts)) + "</agentowl_context>\n" + boundedText(description, 24000)
-		reservation, err := s.ReserveBudget(ctx, Str(p, "job_key"), int64(len(input)+8192))
+		limit := int64(len(input) + 8192)
+		reservation, err := s.ReserveBudget(ctx, Str(p, "job_key"), limit)
 		if err != nil {
 			return err
 		}
-		result, usage, err = model.ClassifyInput(ctx, integration.ClassificationInput{Text: input, Archive: true})
+		result, usage, err = s.budgetedAgent(model, limit, Data{"channel_id": Str(p, "channel_id")}, "").ClassifyInput(ctx, integration.ClassificationInput{Text: input, Archive: true})
 		if settle := s.SettleBudget(ctx, reservation, usage.TotalTokens); settle != nil {
 			return settle
 		}

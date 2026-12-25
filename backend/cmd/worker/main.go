@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"agentowl/backend/internal/app"
+	"agentowl/backend/internal/integration"
 	"agentowl/backend/internal/platform"
 )
 
@@ -32,18 +33,10 @@ func main() {
 		}
 		return
 	}
-	if dir := os.Getenv("AGENTOWL_CHAT_SKILLS_DIR"); dir != "" {
-		root, err := os.OpenRoot(dir)
-		if err != nil {
-			slog.Error("cannot open packaged chat skills", "reason", err)
-			os.Exit(1)
-		}
-		err = worker.Services.Core.LoadChatSkills(ctx, root.FS())
-		root.Close()
-		if err != nil {
-			slog.Error("cannot load packaged chat skills", "reason", err)
-			os.Exit(1)
-		}
+	worker.Services.Core.Skills, e = integration.PackagedSkills(ctx)
+	if e != nil {
+		slog.Error("cannot load packaged skills", "reason", e)
+		os.Exit(1)
 	}
 	slog.Info("worker started")
 	if e = worker.Run(ctx); e != nil {

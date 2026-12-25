@@ -77,13 +77,13 @@ type RunnerAPI interface {
 }
 
 type Service struct {
-	chatSkills *chatSkillLibrary
-	cliUse     *sync.RWMutex
-	DB         *pgxpool.Pool
-	Config     platform.Config
-	Vault      *integration.Vault
-	Model      *integration.ModelClient // Test injection only; production reads system_settings.
-	Redis      *redis.Client
+	Skills *integration.SkillLibrary
+	cliUse *sync.RWMutex
+	DB     *pgxpool.Pool
+	Config platform.Config
+	Vault  *integration.Vault
+	Model  *integration.ModelClient // Test injection only; production reads system_settings.
+	Redis  *redis.Client
 }
 
 func New(db *pgxpool.Pool, c platform.Config) (*Service, error) {

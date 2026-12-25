@@ -105,8 +105,8 @@ func TestStandaloneChatLifecycle(t *testing.T) {
 	}
 	run(argos)
 	turns, err = s.Chat(ctx, dev, id)
-	if err != nil || !strings.Contains(Str(turns["items"].([]Data)[2], "answer"), manualLogHandoff) || len(prompts) != 3 {
-		t.Fatal("standalone LogID must not call a model or read live logs", turns, err)
+	if err != nil || Str(turns["items"].([]Data)[2], "answer") != "分析完成" || len(prompts) != 4 || !strings.Contains(prompts[3][1].Content, "没有在你可查看的问题中找到这个 LogID。") {
+		t.Fatal("standalone LogID did not reach the agent with case context", turns, err)
 	}
 	revoked, err := ask(dev, id, "撤销后不能调用模型", ID())
 	if err != nil {
@@ -116,7 +116,7 @@ func TestStandaloneChatLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	run(revoked)
-	if len(prompts) != 3 || supportCount(t, s, "SELECT count(*) FROM cases") != 0 || supportCount(t, s, "SELECT count(*) FROM chat_sessions") != 2 || supportCount(t, s, `SELECT count(*) FROM case_chat_turns WHERE error LIKE 'forbidden:%'`) != 1 {
+	if len(prompts) != 4 || supportCount(t, s, "SELECT count(*) FROM cases") != 0 || supportCount(t, s, "SELECT count(*) FROM chat_sessions") != 2 || supportCount(t, s, `SELECT count(*) FROM case_chat_turns WHERE error LIKE 'forbidden:%'`) != 1 {
 		t.Fatal("unexpected side effects after revocation")
 	}
 }

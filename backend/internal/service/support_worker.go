@@ -459,7 +459,8 @@ func (s *Service) classifySupport(ctx context.Context, p Data) error {
 		}
 		input = "<agentowl_context>" + string(JSON(facts)) + "</agentowl_context>\n" + input
 		input += supportImageContext(images)
-		reservation, err := s.ReserveBudget(ctx, "classify:"+Str(c, "id"), int64(len(input)+len(images)*serviceVisionBudgetPerImage+8192))
+		limit := int64(len(input) + len(images)*serviceVisionBudgetPerImage + 8192)
+		reservation, err := s.ReserveBudget(ctx, "classify:"+Str(c, "id"), limit)
 		if err != nil {
 			if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {
 				return retryErr
@@ -468,9 +469,9 @@ func (s *Service) classifySupport(ctx context.Context, p Data) error {
 			}
 			failure = "模型预算不可用，已转交人工判断"
 		} else {
-			result, usage, err = model.ClassifyInput(ctx, integration.ClassificationInput{Text: input, Images: images})
+			result, usage, err = s.budgetedAgent(model, limit, c, "").ClassifyInput(ctx, integration.ClassificationInput{Text: input, Images: images})
 			if err != nil {
-				_ = s.SettleBudget(ctx, reservation, 0)
+				_ = s.SettleBudget(ctx, reservation, usage.TotalTokens)
 				if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {
 					return retryErr
 				} else if retry {
@@ -714,11 +715,7 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 			}
 			reason = "模型预算不可用，已转交人工"
 		} else {
-			if codeRepo != nil {
-				answer, usage, codeByID, err = answerWithCodeAgent(ctx, model, input, codeRepo, reserve)
-			} else {
-				answer, usage, err = model.Answer(ctx, input)
-			}
+			answer, usage, codeByID, err = s.answerWithCodeAgent(ctx, model, input, codeRepo, reserve)
 			if err != nil {
 				_ = s.SettleBudget(ctx, budget, usage.TotalTokens)
 				if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {

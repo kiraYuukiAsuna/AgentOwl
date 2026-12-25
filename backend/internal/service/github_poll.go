@@ -559,7 +559,8 @@ func (s *Service) summarizeGitHubPR(ctx context.Context, p Data) error {
 	}
 	if model != nil {
 		promptBytes := JSON(payload)
-		reservation, reserveErr := s.ReserveBudget(ctx, fmt.Sprintf("pr-summary:%s:%d", channelID, prNumber), int64(len(promptBytes)+4096))
+		limit := int64(len(promptBytes) + 4096)
+		reservation, reserveErr := s.ReserveBudget(ctx, fmt.Sprintf("pr-summary:%s:%d", channelID, prNumber), limit)
 		if reserveErr != nil {
 			if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, reserveErr); retryErr != nil {
 				return retryErr
@@ -571,9 +572,9 @@ func (s *Service) summarizeGitHubPR(ctx context.Context, p Data) error {
 			}
 		} else {
 			var usage integration.Usage
-			summary, usage, err = model.SummarizePullRequest(ctx, string(promptBytes))
+			summary, usage, err = s.budgetedAgent(model, limit, Data{"channel_id": channelID}, "").SummarizePullRequest(ctx, string(promptBytes))
 			if err != nil {
-				_ = s.SettleBudget(ctx, reservation, 0)
+				_ = s.SettleBudget(ctx, reservation, usage.TotalTokens)
 				if retry, retryErr := s.shouldRetryJobError(ctx, s.DB, err); retryErr != nil {
 					return retryErr
 				} else if retry {
