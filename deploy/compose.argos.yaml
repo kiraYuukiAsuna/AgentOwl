@@ -1,0 +1,9 @@
+services:
+  worker:
+    build:
+      target: bytedcli-worker
+    image: agentowl-bytedcli-worker:0.1.0
+    volumes:
+      - ./data/bytedcli-profiles:/data/bytedcli-profiles
+    environment:
+      PATH: /opt/bytedcli/bin:/usr/local/bin:/data/lark-bin

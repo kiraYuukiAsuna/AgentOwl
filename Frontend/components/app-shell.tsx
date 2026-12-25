@@ -10,6 +10,7 @@ import {
   BookOpen,
   ChevronRight,
   Code2,
+  GitPullRequest,
   Inbox,
   LayoutDashboard,
   LogOut,
@@ -18,6 +19,7 @@ import {
   Search,
   Settings2,
   ShieldCheck,
+  MessagesSquare,
   UserRound,
   X,
 } from "lucide-react";
@@ -28,9 +30,11 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { label, Loading, ErrorState, reportError } from "@/components/common";
 
-const navigation = [
+const workspaceItems = [
   { href: "/", title: "概览", icon: LayoutDashboard },
   { href: "/cases", title: "问题", icon: Inbox },
+  { href: "/chat", title: "AI 对话", icon: MessagesSquare },
+  { href: "/pull-requests", title: "PR 动态", icon: GitPullRequest },
   { href: "/approvals", title: "审批", icon: ShieldCheck },
   { href: "/development", title: "开发任务", icon: Code2 },
   { href: "/knowledge", title: "知识库", icon: BookOpen },
@@ -87,6 +91,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   if (error || !me)
     return <div className="mx-auto max-w-xl pt-32"><ErrorState error={error} retry={() => void mutate()} /></div>;
 
+  const navigation = workspaceItems.filter(item => item.href !== "/chat" || hasRole(me,"developer"));
   const managementItems = management.filter(
     (item) => item.href !== "/jobs" || hasRole(me, "admin"),
   );

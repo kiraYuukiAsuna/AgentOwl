@@ -388,7 +388,7 @@ func (s *Service) SendCapabilityObserved(ctx context.Context, q DB, channelID st
 		return false, nil
 	}
 	var found bool
-	e = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM external_operations o WHERE kind IN ('reply_send','notify') AND status='succeeded' AND target->>'channel_id'=$1 AND COALESCE(target->>'channel_version',request->>'channel_version')=$2 AND COALESCE(target->>'connector_version',request->>'connector_version')=$3)`, channelID, fmt.Sprint(Num(ch, "version")), fmt.Sprint(Num(co, "version"))).Scan(&found)
+	e = q.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM external_operations o WHERE kind IN ('reply_send','notify') AND NOT (request ? 'lark_user') AND status='succeeded' AND target->>'channel_id'=$1 AND COALESCE(target->>'channel_version',request->>'channel_version')=$2 AND COALESCE(target->>'connector_version',request->>'connector_version')=$3)`, channelID, fmt.Sprint(Num(ch, "version")), fmt.Sprint(Num(co, "version"))).Scan(&found)
 	return found, e
 }
 
@@ -429,7 +429,7 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 		return nil, nil, err
 	}
 	result["supported_capabilities"] = decodeData(adapter.Describe())
-	channels, e := many(ctx, s.DB, "SELECT to_jsonb(c) FROM configs c WHERE kind='channels' AND data->>'connector_id'=$1 AND data->>'enabled'='true' ORDER BY id LIMIT 20", id)
+	channels, e := many(ctx, s.DB, "SELECT to_jsonb(c) FROM configs c WHERE kind='channels' AND data->>'connector_id'=$1 AND (data->>'enabled'='true' OR data->>'lark_sync_identity'='bot') ORDER BY id LIMIT 20", id)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -438,8 +438,10 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 	}
 	switch Str(c, "provider") {
 	case "feishu", "lark":
-		for _, key := range []string{"repository_read", "receive_messages", "history_read", "thread_read"} {
-			unavailable(key, "飞书 / Lark 接入仅处理 @ 机器人与私聊消息，不读取仓库或全量群历史")
+		unavailable("repository_read", "仓库读取用于 GitHub 接入")
+		unavailable("receive_messages", "此项用于 GitHub 事件")
+		for _, key := range []string{"history_read", "thread_read"} {
+			unavailable(key, "只有选择 Bot 同步的群会检查群历史权限")
 		}
 		cli, _, err := s.supportLark(ctx, s.DB, id)
 		if err == nil {
@@ -458,7 +460,7 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 		}
 		if Bool(c, "auto_join_groups") {
 			s.discoverJoinedLarkGroups(ctx, id, cli)
-			channels, e = many(ctx, s.DB, "SELECT to_jsonb(c) FROM configs c WHERE kind='channels' AND data->>'connector_id'=$1 AND data->>'enabled'='true' ORDER BY id LIMIT 20", id)
+			channels, e = many(ctx, s.DB, "SELECT to_jsonb(c) FROM configs c WHERE kind='channels' AND data->>'connector_id'=$1 AND (data->>'enabled'='true' OR data->>'lark_sync_identity'='bot') ORDER BY id LIMIT 20", id)
 			if e != nil {
 				return nil, nil, e
 			}
@@ -476,12 +478,32 @@ func (s *Service) probeConnectorCapabilities(ctx context.Context, c Data) (Data,
 				probes = append(probes, Data{"capability": "bot_identity", "channel_id": cid, "external_id": external, "status": "unavailable", "reason": capabilityReadFailure(err), "checked_at": now})
 				continue
 			}
+			if larkGroup(ch) && larkSyncIdentity(ch) == "bot" {
+				page, e := probeLarkHistory(ctx, cli, external)
+				if e != nil {
+					recordCapabilityProbe(matrix, &probes, "history_read", cid, external, "unavailable", larkHistoryError(e).Error())
+				} else {
+					recordCapabilityProbe(matrix, &probes, "history_read", cid, external, "verified", "Bot 已读取群历史")
+					if len(page.Items) > 0 && page.Items[0].ThreadID != "" {
+						threadCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+						_, err := cli.History(threadCtx, integration.HistoryRequest{ContainerType: "thread", ContainerID: page.Items[0].ThreadID, PageSize: 1})
+						stop()
+						if err != nil {
+							recordCapabilityProbe(matrix, &probes, "thread_read", cid, external, "unavailable", capabilityReadFailure(err))
+						} else {
+							recordCapabilityProbe(matrix, &probes, "thread_read", cid, external, "verified", "Bot 已读取话题")
+						}
+					} else {
+						recordCapabilityProbe(matrix, &probes, "thread_read", cid, external, "unverified", "样本中没有可检查的话题")
+					}
+				}
+			}
 			if strings.TrimSpace(info.Name) != "" && Str(ch, "name") == "飞书群 "+external {
 				name := boundedText(strings.TrimSpace(info.Name), 200)
 				_, _ = s.DB.Exec(ctx, `UPDATE configs SET name=$2,data=jsonb_set(data,'{name}',to_jsonb($2::text)),updated_at=now() WHERE id=$1 AND kind='channels' AND name=$3`, cid, name, "飞书群 "+external)
 			}
 			verifiedChannels = append(verifiedChannels, cid)
-			probes = append(probes, Data{"capability": "bot_identity", "channel_id": cid, "external_id": external, "status": "verified", "reason": "已确认机器人在群内，可正常接收 @ 消息", "checked_at": now})
+			probes = append(probes, Data{"capability": "bot_identity", "channel_id": cid, "external_id": external, "status": "verified", "reason": "已确认机器人可访问该群", "checked_at": now})
 		}
 		if len(verifiedChannels) > 0 {
 			sort.Strings(verifiedChannels)

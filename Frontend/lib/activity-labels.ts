@@ -1,5 +1,5 @@
 const resources: Record<string, string> = {
-  cases: "问题", jobs: "后台任务", channels: "消息渠道", connectors: "平台账号",
+  cases: "问题", "pull-requests": "PR 动态", pull_requests: "PR 动态", jobs: "后台任务", channels: "消息渠道", connectors: "平台账号",
   repositories: "代码仓库", policies: "审批策略", approvals: "审批",
   "development-tasks": "开发任务", development_tasks: "开发任务",
   knowledge: "知识条目", "knowledge-sources": "知识来源", principals: "团队成员",
@@ -47,6 +47,9 @@ export function externalOperationCategory(): ActivityCategory {
   return { label: "平台操作", tone: "platform" };
 }
 const actions: Record<string, string> = {
+  lark_cli_check: "检查 lark-cli 更新", lark_cli_update: "更新 lark-cli",
+  lark_collector_authorize_reply: "授权个人回复", lark_collector_disconnect_reply: "断开个人回复授权", lark_user_reply: "飞书用户回复", lark_bot_reply: "飞书 Bot 回复",
+  lark_collector_authorize: "发起飞书用户授权", lark_collector_disconnect: "断开飞书用户授权", lark_sync: "归档飞书群消息",
   resolve: "标记问题已解决", close: "关闭问题", reopen: "重新打开问题", claim: "认领问题",
   feedback_human: "请求人工协助", feedback_resolved: "反馈问题已解决", feedback_unresolved: "反馈问题未解决", feedback_handoff: "请求人工协助",
   ignore: "忽略失败提醒", unignore: "恢复失败提醒", retry_classification: "重新识别问题",
@@ -69,6 +72,10 @@ export function activityAction(action?: string | null, resource?: string | null)
   return actions[action ?? ""] ?? action ?? "其他操作";
 }
 export const backgroundJobs: Record<string, string> = {
+  lark_cli_check: "检查 lark-cli 更新", lark_cli_update: "更新 lark-cli",
+  lark_auth_notice: "飞书用户登录失效提醒",
+  lark_authorize: "飞书用户授权", lark_forget: "清理飞书用户凭据", lark_sync: "归档飞书群消息",
+  lark_analyze: "识别飞书群问题",
   case_chat: "问题 AI 对话", classify: "识别问题类型", answer: "生成回复草稿", generate_reply: "生成回复草稿",
   prepare_step: "准备开发阶段", execute_approval: "执行已批准的操作", poll_run: "检查开发运行结果",
   stop_task: "停止开发任务", dispatch_external: "提交平台操作", reconcile_external: "核对平台操作结果",

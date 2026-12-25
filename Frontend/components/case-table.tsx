@@ -7,14 +7,34 @@ import { ArrowUpRight, MessageSquare } from "lucide-react";
 import type { CaseEscaped as SupportCase } from "@/lib/api/generated/models";
 import { Empty, label, Priority, Status, Time } from "@/components/common";
 import { caseSourceLabel } from "@/lib/activity-labels";
-import { shortId } from "@/lib/utils";
+import { objectData, shortId } from "@/lib/utils";
+
+function displayCaseSource(item: SupportCase): string {
+  const src = String(item.source ?? "");
+  const env = objectData(item.environment);
+  if (src === "feishu" || src === "lark") {
+    if (typeof env.group_name === "string" && env.group_name) {
+      return `群反馈 · ${env.group_name}`;
+    }
+    if (env.p2p_chat) {
+      return "飞书私聊";
+    }
+    return "飞书群反馈";
+  }
+  if (src === "github") {
+    const num = typeof env.source_number === "number" && env.source_number > 0 ? ` #${env.source_number}` : "";
+    return `GitHub Issue${num}`;
+  }
+  return caseSourceLabel(src);
+}
+
 export function CaseTable({ items }: { items: SupportCase[] }) {
   const { data: me } = useMe();
   const canChat = hasRole(me, "developer");
   if (!items.length)
     return (
       <Empty
-        title="暂无问题"
+        title="暂无匹配的问题"
       />
     );
   return (
@@ -47,10 +67,15 @@ export function CaseTable({ items }: { items: SupportCase[] }) {
                       {item.title}
                       <ArrowUpRight className="ml-1 inline size-3 opacity-0 group-hover:opacity-100" />
                     </p>
-                    <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
+                    {item.summary && item.summary !== item.title && (
+                      <p className="mt-1 line-clamp-1 text-xs text-muted-foreground/90">
+                        {item.summary}
+                      </p>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       <span className="font-mono">OWL-{shortId(item.id)}</span>
                       <span>·</span>
-                      <span>{caseSourceLabel(item.source as string)}</span>
+                      <span>{displayCaseSource(item)}</span>
                     </div>
                   </div>
                 </Link>
@@ -69,7 +94,7 @@ export function CaseTable({ items }: { items: SupportCase[] }) {
               {canChat && (
                 <td className="w-24 whitespace-nowrap pr-4 text-right">
                   {item.id && me?.id && (
-                    <CaseChat key={me.id} id={item.id} title={item.title} userId={me.id} compact />
+                    <CaseChat id={item.id} title={item.title} compact />
                   )}
                 </td>
               )}

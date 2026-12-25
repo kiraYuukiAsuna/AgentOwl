@@ -21,8 +21,10 @@ npm run build
 cd "$repo"
 bash -n script/*.sh
 python3 script/init-env-test.py
+python3 -B script/lark_sync_test.py
 if command -v docker >/dev/null && docker compose version >/dev/null 2>&1; then
   docker compose --env-file deploy/.env.example -f deploy/compose.yaml config --quiet
+  docker compose --env-file deploy/.env.example -f deploy/compose.yaml -f deploy/compose.argos.yaml config --quiet
 elif [[ $mode == --ci ]]; then
   echo 'CI requires Docker Compose for deployment validation.' >&2
   exit 1

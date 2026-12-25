@@ -269,6 +269,9 @@ func (s *Service) persistPreparedStep(ctx context.Context, task, repo Data, stag
 	input["argv"] = Strings(repo, "test_argv")
 	input["env"] = Object(Object(repo, "config"), "test_env")
 	input["goal"] = Str(task, "goal") + "\n验收条件：" + Str(task, "acceptance_criteria")
+	if e := rejectLegacyLogEvidence(Object(input, "argos_refs")); e != nil {
+		return e
+	}
 	input["context"] = fallback(Str(input, "context"), Str(input, "previous_summary"))
 	var baseline []runner.File
 	if stage == "plan" {
@@ -410,7 +413,7 @@ func (s *Service) buildContextManifest(ctx context.Context, input Data) runner.C
 		manifest.Version = 2
 		manifest.Facts = JSON(facts)
 		manifest.Coverage = "Frozen task inputs and locally received messages; no full chat history or personal user token."
-		for _, item := range []struct{ ID, Title string }{{"case", "问题详情"}, {"task_inputs", "已采用的信息"}, {"reference_inputs", "参考信息"}, {"source_contexts", "来源消息上下文"}, {"stage_results", "已完成阶段"}, {"previous_summary", "上一阶段结果"}} {
+		for _, item := range []struct{ ID, Title string }{{"case", "问题详情"}, {"argos", "LogID 日志诊断"}, {"task_inputs", "已采用的信息"}, {"reference_inputs", "参考信息"}, {"source_contexts", "来源消息上下文"}, {"stage_results", "已完成阶段"}, {"previous_summary", "上一阶段结果"}} {
 			if body := Str(Object(input, "context_documents"), item.ID); body != "" {
 				manifest.Refs = append(manifest.Refs, runner.ContextRef{ID: item.ID, Kind: "snapshot", Title: item.Title, Digest: Hash([]byte(body)), EstimatedTokens: contextRefTokens(body)})
 			}
@@ -497,10 +500,19 @@ func (s *Service) executeApproval(ctx context.Context, id string) error {
 			if mention := Str(action, "mention_user_id"); mention != "" {
 				req["mention_user_id"] = mention
 			}
-			if e = s.bindReplyFeedback(ctx, tx, req, r, action); e != nil {
+			target := Data{"channel_id": Str(action, "channel_id")}
+			if Str(action, "lark_reply_identity") == "user" {
+				binding := Object(action, "lark_user")
+				if !Bool(action, "manual") || len(binding) == 0 {
+					return Forbidden
+				}
+				req["lark_user"] = binding
+				for _, key := range []string{"external_id", "channel_version", "connector_id", "connector_version"} {
+					target[key] = action[key]
+				}
+			} else if e = s.bindReplyFeedback(ctx, tx, req, r, action); e != nil {
 				return e
 			}
-			target := Data{"channel_id": Str(action, "channel_id")}
 			if Bool(action, "private_channel") {
 				target = Data{"channel_id": Str(action, "channel_id"), "private_channel": true, "connector_id": Str(action, "connector_id"), "external_id": Str(action, "external_id"), "private_actor_id": Str(action, "private_actor_id")}
 			}

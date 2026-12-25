@@ -70,6 +70,16 @@ func (s *Server) Handler() http.Handler {
 	m.Handle("POST /auth/logout", s.auth(http.HandlerFunc(s.logout)))
 	api := http.NewServeMux()
 	s.settingsRoutes(api)
+	api.HandleFunc("GET /api/v1/connectors/{id}/collector", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.LarkCollector(r.Context(), actor(r), r.PathValue("id")) })
+	})
+	s.action(api, "connectors", "collector", 202, s.S.ChangeLarkCollector)
+	api.HandleFunc("GET /api/v1/channels/{id}/lark-messages", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) {
+			return s.S.LarkMessages(r.Context(), actor(r), r.PathValue("id"), r.URL.Query().Get("q"))
+		})
+	})
+	s.action(api, "channels", "lark-messages", 202, s.S.ReplyLarkMessage)
 	s.taskRuntimeRoutes(api)
 	s.identityRoutes(api)
 	api.HandleFunc("GET /api/v1/cases/{id}/attachments/{index}/content", s.caseAttachment)
@@ -85,7 +95,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("GET /api/v1/dashboard", func(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, r, func() (service.Data, error) { return s.S.Dashboard(r.Context(), actor(r)) })
 	})
-	for _, name := range []string{"cases", "knowledge", "knowledge-sources", "connectors", "channels", "repositories", "runtime-machines", "policies", "owner-routes", "principals", "identity-bindings", "approvals", "development-tasks", "audit-events", "external-operations", "jobs"} {
+	for _, name := range []string{"cases", "pull-requests", "knowledge", "knowledge-sources", "connectors", "channels", "repositories", "runtime-machines", "policies", "owner-routes", "principals", "identity-bindings", "approvals", "development-tasks", "audit-events", "external-operations", "jobs"} {
 		resource := name
 		api.HandleFunc("GET /api/v1/"+resource, func(w http.ResponseWriter, r *http.Request) {
 			s.respond(w, r, func() (service.Data, error) { return s.S.List(r.Context(), actor(r), resource, r.URL.Query()) })
@@ -93,7 +103,7 @@ func (s *Server) Handler() http.Handler {
 		api.HandleFunc("GET /api/v1/"+resource+"/{id}", func(w http.ResponseWriter, r *http.Request) {
 			s.respond(w, r, func() (service.Data, error) { return s.S.Detail(r.Context(), actor(r), resource, r.PathValue("id")) })
 		})
-		if resource == "approvals" || resource == "development-tasks" || resource == "audit-events" || resource == "external-operations" || resource == "jobs" {
+		if resource == "pull-requests" || resource == "approvals" || resource == "development-tasks" || resource == "audit-events" || resource == "external-operations" || resource == "jobs" {
 			continue
 		}
 		save := func(w http.ResponseWriter, r *http.Request) {
@@ -154,6 +164,19 @@ func (s *Server) Handler() http.Handler {
 		})
 	})
 	s.action(api, "cases", "chat", 202, s.S.AskCase)
+	api.HandleFunc("GET /api/v1/chats", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.Chats(r.Context(), actor(r), r.URL.Query().Get("cursor")) })
+	})
+	api.HandleFunc("POST /api/v1/chats", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			result, err := s.S.AskChat(r.Context(), tx, a, "", b)
+			return result, http.StatusAccepted, err
+		})
+	})
+	api.HandleFunc("GET /api/v1/chats/{id}/turns", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.Chat(r.Context(), actor(r), r.PathValue("id")) })
+	})
+	s.action(api, "chats", "turns", 202, s.S.AskChat)
 	s.action(api, "cases", "feedback", 200, s.S.Feedback)
 	s.action(api, "cases", "relations", 200, s.S.Relate)
 	s.action(api, "cases", "reply-drafts", 202, s.S.CreateReply)
@@ -185,6 +208,7 @@ func (s *Server) Handler() http.Handler {
 			return s.S.ScheduleResource(ctx, tx, u, resource, id, b)
 		})
 	}
+	s.action(api, "pull-requests", "summarize", 202, s.S.SchedulePullRequestSummary)
 	s.action(api, "jobs", "retry", 200, s.S.RetryJob)
 	s.action(api, "jobs", "ignore", 200, s.S.IgnoreJob)
 	api.HandleFunc("GET /api/v1/artifacts/{id}/content", s.download)
@@ -388,6 +412,25 @@ func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusFound)
 }
 func (s *Server) settingsRoutes(m *http.ServeMux) {
+	m.HandleFunc("GET /api/v1/settings/bytedcli", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		s.respond(w, r, func() (service.Data, error) { return s.S.WorkspaceCLI(r.Context(), actor(r)) })
+	})
+	m.HandleFunc("POST /api/v1/settings/bytedcli", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			v, err := s.S.ManageWorkspaceCLI(r.Context(), tx, a, b)
+			return v, http.StatusAccepted, err
+		})
+	})
+	m.HandleFunc("GET /api/v1/settings/lark-cli", func(w http.ResponseWriter, r *http.Request) {
+		s.respond(w, r, func() (service.Data, error) { return s.S.GetLarkCLI(r.Context(), actor(r)) })
+	})
+	m.HandleFunc("POST /api/v1/settings/lark-cli", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			v, err := s.S.ManageLarkCLI(r.Context(), tx, a, b)
+			return v, http.StatusAccepted, err
+		})
+	})
 	m.HandleFunc("GET /api/v1/settings/model", func(w http.ResponseWriter, r *http.Request) {
 		s.respond(w, r, func() (service.Data, error) { return s.S.GetModelSettings(r.Context(), actor(r)) })
 	})

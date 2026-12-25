@@ -4,6 +4,8 @@
 // @ts-ignore
 import { createConnectorFromDiscriminatorValue, createDeleteResultFromDiscriminatorValue, createProblemFromDiscriminatorValue, serializeConnector, serializeDeleteResult, serializeVersionRequest, type Connector, type DeleteResult, type Problem, type VersionRequest } from '../../../../models/index.js';
 // @ts-ignore
+import { CollectorRequestBuilderRequestsMetadata, type CollectorRequestBuilder } from './collector/index.js';
+// @ts-ignore
 import { type VerifyRequestBuilder, VerifyRequestBuilderRequestsMetadata } from './verify/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
@@ -12,6 +14,10 @@ import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type 
  * Builds and executes requests for operations under /api/v1/connectors/{id}
  */
 export interface ConnectorsItemRequestBuilder extends BaseRequestBuilder<ConnectorsItemRequestBuilder> {
+    /**
+     * The collector property
+     */
+    get collector(): CollectorRequestBuilder;
     /**
      * The verify property
      */
@@ -62,6 +68,9 @@ export const ConnectorsItemRequestBuilderUriTemplate = "{+baseurl}/api/v1/connec
  * Metadata for all the navigation properties in the request builder.
  */
 export const ConnectorsItemRequestBuilderNavigationMetadata: Record<Exclude<keyof ConnectorsItemRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    collector: {
+        requestsMetadata: CollectorRequestBuilderRequestsMetadata,
+    },
     verify: {
         requestsMetadata: VerifyRequestBuilderRequestsMetadata,
     },

@@ -397,6 +397,9 @@ func (s *Service) SubmitReply(ctx context.Context, tx pgx.Tx, a Actor, id string
 	if e != nil {
 		return nil, e
 	}
+	if e = rejectLegacyLogEvidence(Object(r, "argos_ref")); e != nil {
+		return nil, e
+	}
 	codeEv, e := s.validateCodeEvidence(ctx, tx, c, r["code_evidence"])
 	if e != nil {
 		return nil, e
@@ -409,21 +412,43 @@ func (s *Service) SubmitReply(ctx context.Context, tx pgx.Tx, a Actor, id string
 	if len(codeEv) > 0 {
 		action["code_evidence"] = codeEv
 	}
-	if !Bool(channel, "private") && contains([]string{"feishu", "lark"}, Str(connector, "provider")) {
-		if source := Str(Object(c, "environment"), "last_message_id"); source != "" {
-			m, err := one(ctx, tx, "SELECT to_jsonb(m) FROM source_messages m WHERE connector_id=$1 AND channel_id=$2 AND case_id=$3 AND external_id=$4 AND NOT deleted", Str(connector, "id"), Str(channel, "id"), Str(c, "id"), source)
-			if err != nil && err != NotFound {
-				return nil, err
+	summary := "发送回复：" + Str(c, "title")
+	if larkGroup(channel) && contains([]string{"feishu", "lark"}, Str(connector, "provider")) {
+		identity, err := requestedLarkReply(channel, b)
+		if err != nil {
+			return nil, err
+		}
+		if v := Num(b, "channel_version"); v > 0 && v != Num(channel, "version") {
+			return nil, Conflict
+		}
+		action["lark_reply_identity"] = identity
+		source := Str(Object(c, "environment"), "last_message_id")
+		m, err := one(ctx, tx, `SELECT to_jsonb(m) FROM source_messages m WHERE connector_id=$1 AND channel_id=$2 AND case_id=$3 AND external_id=$4 AND NOT deleted`, Str(connector, "id"), Str(channel, "id"), Str(c, "id"), source)
+		if err != nil && err != NotFound {
+			return nil, err
+		}
+		if identity == "user" {
+			if !a.Has("admin") || !Bool(b, "confirmed") || Str(b, "authorization_id") == "" {
+				return nil, Fail(422, "lark_reply_confirmation", "请在问题页用本人已授权的账号确认回复")
 			}
-			if err == nil {
-				action["mention_user_id"] = Str(m, "actor_id")
+			if err != nil {
+				return nil, Fail(422, "missing_source", "个人回复需要可用的群消息")
 			}
+			binding := Data{"source_id": Str(m, "id"), "message_version": Num(m, "version"), "actor_id": a.ID, "authorization_id": Str(b, "authorization_id")}
+			if _, e := s.larkReplyTarget(ctx, tx, Data{"kind": "reply_send", "target": larkTarget(channel, connector), "request": Data{"lark_user": binding}}); e != nil {
+				return nil, e
+			}
+			action["lark_user"] = binding
+			action["external_id"] = Str(channel, "external_id")
+			summary = "个人回复（" + a.Name + "）：" + Str(c, "title")
+		} else if err == nil {
+			action["mention_user_id"] = Str(m, "actor_id")
 		}
 	}
 	if Bool(channel, "private") {
 		action["private_channel"], action["external_id"], action["private_actor_id"] = true, Str(channel, "external_id"), Str(channel, "private_actor_id")
 	}
-	ap, e := s.createApproval(ctx, tx, a, "reply_send", "reply", id, "发送回复："+Str(c, "title"), action)
+	ap, e := s.createApproval(ctx, tx, a, "reply_send", "reply", id, summary, action)
 	if e != nil {
 		return nil, e
 	}

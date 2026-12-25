@@ -4,7 +4,11 @@
 // @ts-ignore
 import { AuthRequestBuilderRequestsMetadata, type AuthRequestBuilder } from './auth/index.js';
 // @ts-ignore
+import { BytedcliRequestBuilderRequestsMetadata, type BytedcliRequestBuilder } from './bytedcli/index.js';
+// @ts-ignore
 import { ExecutionRequestBuilderRequestsMetadata, type ExecutionRequestBuilder } from './execution/index.js';
+// @ts-ignore
+import { LarkCliRequestBuilderRequestsMetadata, type LarkCliRequestBuilder } from './larkCli/index.js';
 // @ts-ignore
 import { ModelRequestBuilderRequestsMetadata, type ModelRequestBuilder } from './model/index.js';
 // @ts-ignore
@@ -19,9 +23,17 @@ export interface SettingsRequestBuilder extends BaseRequestBuilder<SettingsReque
      */
     get auth(): AuthRequestBuilder;
     /**
+     * The bytedcli property
+     */
+    get bytedcli(): BytedcliRequestBuilder;
+    /**
      * The execution property
      */
     get execution(): ExecutionRequestBuilder;
+    /**
+     * The larkCli property
+     */
+    get larkCli(): LarkCliRequestBuilder;
     /**
      * The model property
      */
@@ -38,8 +50,14 @@ export const SettingsRequestBuilderNavigationMetadata: Record<Exclude<keyof Sett
     auth: {
         requestsMetadata: AuthRequestBuilderRequestsMetadata,
     },
+    bytedcli: {
+        requestsMetadata: BytedcliRequestBuilderRequestsMetadata,
+    },
     execution: {
         requestsMetadata: ExecutionRequestBuilderRequestsMetadata,
+    },
+    larkCli: {
+        requestsMetadata: LarkCliRequestBuilderRequestsMetadata,
     },
     model: {
         requestsMetadata: ModelRequestBuilderRequestsMetadata,

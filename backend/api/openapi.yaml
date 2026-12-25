@@ -269,6 +269,13 @@
               "minimum": 1,
               "maximum": 100
             }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ]
       },
@@ -4048,6 +4055,44 @@
         }
       }
     },
+    "/api/v1/chats": {
+      "get": {
+        "operationId":"listChats","tags":["chat"],
+        "parameters":[{"name":"cursor","in":"query","schema":{"type":"string"}}],
+        "responses":{
+          "200":{"description":"Current user's conversations","content":{"application/json":{"schema":{"$ref":"#/components/schemas/ChatSessionList"}}}},
+          "default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      },
+      "post":{
+        "operationId":"startChat","tags":["chat"],
+        "parameters":[{"name":"Idempotency-Key","in":"header","schema":{"type":"string"}},{"name":"X-CSRF-Token","in":"header","schema":{"type":"string"}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CaseQuestion"}}}},
+        "responses":{
+          "202":{"description":"New conversation and queued first turn","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CaseChatTurn"}}}},
+          "default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      }
+    },
+    "/api/v1/chats/{id}/turns":{
+      "get":{
+        "operationId":"getChatTurns","tags":["chat"],
+        "parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}],
+        "responses":{
+          "200":{"description":"Conversation history","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CaseChat"}}}},
+          "default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      },
+      "post":{
+        "operationId":"askChat","tags":["chat"],
+        "parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}},{"name":"Idempotency-Key","in":"header","schema":{"type":"string"}},{"name":"X-CSRF-Token","in":"header","schema":{"type":"string"}}],
+        "requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CaseQuestion"}}}},
+        "responses":{
+          "202":{"description":"Queued turn","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CaseChatTurn"}}}},
+          "default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}
+        }
+      }
+    },
     "/api/v1/cases/{id}/chat": {
       "get": {
         "operationId": "cases_chat",
@@ -4271,7 +4316,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VersionRequest"
+                "$ref": "#/components/schemas/ReplySubmitRequest"
               }
             }
           }
@@ -5055,7 +5100,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VersionRequest"
+                "$ref": "#/components/schemas/ChannelSyncRequest"
               }
             }
           }
@@ -5650,91 +5695,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ModelSettings"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/settings/auth": {
-      "get": {
-        "operationId": "settings_auth_get",
-        "tags": [
-          "settings"
-        ],
-        "responses": {
-          "200": {
-            "description": "Current authentication token TTL configuration",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthSettings"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "operationId": "settings_auth_update",
-        "tags": [
-          "settings"
-        ],
-        "description": "Administrator only. Configures access_token and refresh_token expiration caps in minutes.",
-        "parameters": [
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AuthSettingsUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Current saved configuration",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AuthSettings"
                 }
               }
             }
@@ -6951,6 +6911,560 @@
           }
         }
       }
+    },
+    "/api/v1/pull-requests": {
+      "get": {
+        "operationId": "pull_requests_list",
+        "tags": [
+          "pull-requests"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequestList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "channel_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pull-requests/{id}": {
+      "get": {
+        "operationId": "pull_requests_get",
+        "tags": [
+          "pull-requests"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PullRequest"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pull-requests/{id}/summarize": {
+      "post": {
+        "operationId": "pull_requests_summarize",
+        "tags": [
+          "pull-requests"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/auth": {
+      "get": {
+        "operationId": "settings_auth_get",
+        "tags": [
+          "settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Current authentication token TTL configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "settings_auth_update",
+        "tags": [
+          "settings"
+        ],
+        "description": "Administrator only. Configures access_token and refresh_token expiration caps in minutes.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current saved configuration",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSettings"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/connectors/{id}/collector": {
+      "get": {
+        "operationId": "getLarkCollector",
+        "tags": [
+          "connectors"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectorStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "changeLarkCollector",
+        "tags": [
+          "connectors"
+        ],
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CollectorAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/bytedcli": {
+      "get":{"operationId":"getWorkspaceCLI","tags":["settings"],"responses":{"200":{"description":"Admin only; authorization link only for initiator","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WorkspaceCLI"}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}},
+      "post":{"operationId":"manageWorkspaceCLI","tags":["settings"],"parameters":[{"name":"Idempotency-Key","in":"header","schema":{"type":"string"}},{"name":"X-CSRF-Token","in":"header","schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/WorkspaceCLIAction"}}}},"responses":{"202":{"description":"Accepted","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WorkspaceCLI"}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}}
+    },
+    "/api/v1/settings/lark-cli": {
+      "get": {
+        "operationId": "getLarkCli",
+        "tags": [
+          "settings"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LarkCliStatus"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "manageLarkCli",
+        "tags": [
+          "settings"
+        ],
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LarkCliAction"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/channels/{id}/lark-messages": {
+      "get": {
+        "operationId": "listLarkMessages",
+        "tags": [
+          "channels"
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LarkMessageList"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "replyLarkMessage",
+        "tags": [
+          "channels"
+        ],
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LarkReplyRequest"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7741,14 +8255,14 @@
             "type": "boolean",
             "default": false
           },
-          "oauth_offline_access": {
-            "type": "boolean",
-            "default": false
-          },
           "auto_join_groups": {
             "type": "boolean",
             "default": true,
             "description": "Automatically register Feishu/Lark groups the bot joins and reply to @ mentions."
+          },
+          "oauth_offline_access": {
+            "type": "boolean",
+            "default": false
           }
         },
         "additionalProperties": false,
@@ -7815,8 +8329,7 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 1440,
-            "default": 0,
-            "description": "Polling interval in minutes for GitHub channels; 0 disables polling."
+            "description": "Polling interval in minutes for GitHub channels or authorized Feishu/Lark groups. Set to 0 to disable."
           },
           "poll_scope": {
             "type": "string",
@@ -7825,7 +8338,6 @@
               "all",
               "pulls"
             ],
-            "default": "issues",
             "description": "GitHub polling scope: issues only, both issues and pull requests, or pull requests only."
           },
           "watch_paths": {
@@ -7860,12 +8372,10 @@
               "notify_summary",
               "both"
             ],
-            "default": "case",
             "description": "Action when a matching external pull request is polled."
           },
           "notify_issues": {
             "type": "boolean",
-            "default": false,
             "description": "Whether in-scope GitHub issues should also trigger a notification card to notify_channel_id."
           },
           "notify_channel_id": {
@@ -7890,6 +8400,25 @@
             "type": "boolean",
             "readOnly": true,
             "description": "True when this channel was automatically registered when the bot joined a group."
+          },
+          "bot_removed": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "lark_events_enabled": {
+            "type": "boolean",
+            "description": "Receive live Bot group messages. Defaults to on for active groups. Independent of history, reply identity and notification delivery."
+          },
+          "lark_cli_enabled": {
+            "type": "boolean"
+          },
+          "lark_sync_identity": {
+            "type": "string",
+            "description": "user, bot or off. Defaults to the existing CLI setting."
+          },
+          "lark_reply_identity": {
+            "type": "string",
+            "description": "Default sender for this group, user or bot. Set off to disable replies, including per-message overrides."
           }
         },
         "additionalProperties": false,
@@ -8113,6 +8642,11 @@
           },
           "module": {
             "type": "string"
+          },
+          "focus_scope": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Optional scope for AI classification of archived Lark group conversations. Only enabled, non-wildcard routes with a scope participate."
           },
           "primary_id": {
             "type": "string"
@@ -8489,6 +9023,17 @@
           "expected_version"
         ]
       },
+      "ChatSessionList": {
+        "type":"object","properties":{
+          "items":{"type":"array","items":{"$ref":"#/components/schemas/ChatSession"}},
+          "next_cursor":{"type":"string"}
+        }
+      },
+      "ChatSession": {
+        "type":"object","properties":{
+          "id":{"type":"string"},"case_id":{"type":"string"},"title":{"type":"string"},"updated_at":{"type":"string","format":"date-time"}
+        }
+      },
       "CaseQuestion": {
         "type": "object",
         "required": [
@@ -8505,6 +9050,7 @@
       "CaseChatTurn": {
         "type": "object",
         "properties": {
+          "chat_id": {"type":"string"},
           "id": {
             "type": "string"
           },
@@ -8522,6 +9068,7 @@
       "CaseChat": {
         "type": "object",
         "properties": {
+          "title": {"type":"string"},
           "items": {
             "type": "array",
             "items": {
@@ -9263,67 +9810,6 @@
           "context_manifest_version": {
             "type": "integer",
             "readOnly": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "AuthSettings": {
-        "type": "object",
-        "properties": {
-          "access_token_ttl_minutes": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 129600
-          },
-          "refresh_token_ttl_minutes": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 259200
-          },
-          "version": {
-            "type": "integer",
-            "readOnly": true
-          },
-          "updated_at": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time",
-            "readOnly": true
-          },
-          "updated_by": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "readOnly": true
-          }
-        },
-        "additionalProperties": false
-      },
-      "AuthSettingsUpdate": {
-        "type": "object",
-        "required": [
-          "expected_version",
-          "access_token_ttl_minutes",
-          "refresh_token_ttl_minutes"
-        ],
-        "properties": {
-          "access_token_ttl_minutes": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 129600
-          },
-          "refresh_token_ttl_minutes": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 259200
-          },
-          "expected_version": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
           }
         },
         "additionalProperties": false
@@ -10801,6 +11287,447 @@
           }
         },
         "additionalProperties": false
+      },
+      "PullRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "repository_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "head_ref": {
+            "type": "string"
+          },
+          "base_ref": {
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "highlights": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "files_changed": {
+            "type": "integer"
+          },
+          "additions": {
+            "type": "integer"
+          },
+          "deletions": {
+            "type": "integer"
+          },
+          "html_url": {
+            "type": "string"
+          },
+          "merged_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "updated_at": {
+            "type": "string"
+          }
+        }
+      },
+      "PullRequestList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PullRequest"
+            }
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          }
+        }
+      },
+      "AuthSettings": {
+        "type": "object",
+        "properties": {
+          "access_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 129600
+          },
+          "refresh_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 259200
+          },
+          "version": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "readOnly": true
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "AuthSettingsUpdate": {
+        "type": "object",
+        "required": [
+          "expected_version",
+          "access_token_ttl_minutes",
+          "refresh_token_ttl_minutes"
+        ],
+        "properties": {
+          "access_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 129600
+          },
+          "refresh_token_ttl_minutes": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 259200
+          },
+          "expected_version": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChannelSyncRequest": {
+        "type": "object",
+        "properties": {
+          "expected_version": {
+            "type": "integer"
+          },
+          "start": {
+            "type": "string"
+          },
+          "end": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CollectorAction": {
+        "type": "object",
+        "properties": {
+          "expected_version": {
+            "type": "integer"
+          },
+          "action": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CollectorStatus": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "verification_url": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectorGroup"
+            }
+          },
+          "reply_auth": {
+            "$ref": "#/components/schemas/LarkReplyAuth"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CollectorGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "bot_removed": {
+            "type": "boolean",
+            "readOnly": true
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "last_synced_at": {
+            "type": "string"
+          },
+          "poll_interval_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1440,
+            "description": "Polling interval in minutes for GitHub channels or authorized Feishu/Lark groups. Set to 0 to disable."
+          },
+          "poll_last_error": {
+            "type": "string",
+            "readOnly": true,
+            "description": "Last terminal polling error, cleared after a successful poll."
+          },
+          "syncing": {
+            "type": "boolean"
+          },
+          "lark_cli_enabled": {
+            "type": "boolean"
+          },
+          "lark_sync_identity": {
+            "type": "string",
+            "description": "user, bot or off. Defaults to the existing CLI setting."
+          },
+          "lark_reply_identity": {
+            "type": "string",
+            "description": "Default sender for this group, user or bot. Set off to disable replies, including per-message overrides."
+          }
+        },
+        "additionalProperties": false
+      },
+      "WorkspaceCLI": {
+        "type":"object","additionalProperties":false,"properties":{"version":{"type":"integer","format":"int64"},"status":{"type":"string"},"account":{"type":"string"},"detail":{"type":"string"},"verification_url":{"type":"string"}}
+      },
+      "WorkspaceCLIAction": {
+        "type":"object","additionalProperties":false,"required":["action","expected_version"],"properties":{"action":{"type":"string"},"expected_version":{"type":"integer","format":"int64"},"account":{"type":"string"},"dedicated":{"type":"boolean"}}
+      },
+      "LarkCliStatus": {
+        "type": "object",
+        "properties": {
+          "current_version": {
+            "type": "string"
+          },
+          "latest_version": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "can_update": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LarkCliAction": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "target_version": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "action"
+        ]
+      },
+      "LarkReplyAuth": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "verification_url": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "string"
+          },
+          "authorization_id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LarkMessage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "sender_name": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "occurred_at": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "reply_status": {
+            "type": "string"
+          },
+          "reply_error": {
+            "type": "string"
+          },
+          "reply_identity": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LarkMessageList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LarkMessage"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "LarkReplyRequest": {
+        "type": "object",
+        "properties": {
+          "expected_version": {
+            "type": "integer"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "message_version": {
+            "type": "integer"
+          },
+          "authorization_id": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "lark_reply_identity": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReplySubmitRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_version": {
+            "type": "integer"
+          },
+          "channel_version": {
+            "type": "integer"
+          },
+          "lark_reply_identity": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          },
+          "authorization_id": {
+            "type": "string"
+          }
+        }
       }
     }
   }

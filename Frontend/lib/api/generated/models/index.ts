@@ -424,12 +424,20 @@ export interface CaseChat extends AdditionalDataHolder, Parsable {
      * The items property
      */
     items?: CaseChatTurn[] | null;
+    /**
+     * The title property
+     */
+    title?: string | null;
 }
 export interface CaseChatTurn extends AdditionalDataHolder, Parsable {
     /**
      * The answer property
      */
     answer?: string | null;
+    /**
+     * The chat_id property
+     */
+    chatId?: string | null;
     /**
      * The error property
      */
@@ -563,6 +571,10 @@ export interface Channel extends Parsable {
      */
     autoJoined?: boolean | null;
     /**
+     * The bot_removed property
+     */
+    botRemoved?: boolean | null;
+    /**
      * The capabilities property
      */
     capabilities?: string[] | null;
@@ -603,6 +615,22 @@ export interface Channel extends Parsable {
      */
     kind?: string | null;
     /**
+     * The lark_cli_enabled property
+     */
+    larkCliEnabled?: boolean | null;
+    /**
+     * Receive live Bot group messages. Defaults to on for active groups. Independent of history, reply identity and notification delivery.
+     */
+    larkEventsEnabled?: boolean | null;
+    /**
+     * Default sender for this group, user or bot. Set off to disable replies, including per-message overrides.
+     */
+    larkReplyIdentity?: string | null;
+    /**
+     * user, bot or off. Defaults to the existing CLI setting.
+     */
+    larkSyncIdentity?: string | null;
+    /**
      * The last_error property
      */
     lastError?: string | null;
@@ -627,7 +655,7 @@ export interface Channel extends Parsable {
      */
     notifyIssues?: boolean | null;
     /**
-     * Polling interval in minutes for GitHub channels; 0 disables polling.
+     * Polling interval in minutes for GitHub channels or authorized Feishu/Lark groups. Set to 0 to disable.
      */
     pollIntervalMinutes?: number | null;
     /**
@@ -690,6 +718,142 @@ export interface ChannelList extends Parsable {
      * The total property
      */
     total?: number | null;
+}
+export interface ChannelSyncRequest extends Parsable {
+    /**
+     * The end property
+     */
+    end?: string | null;
+    /**
+     * The expected_version property
+     */
+    expectedVersion?: number | null;
+    /**
+     * The start property
+     */
+    start?: string | null;
+}
+export interface ChatSession extends AdditionalDataHolder, Parsable {
+    /**
+     * The case_id property
+     */
+    caseId?: string | null;
+    /**
+     * The id property
+     */
+    id?: string | null;
+    /**
+     * The title property
+     */
+    title?: string | null;
+    /**
+     * The updated_at property
+     */
+    updatedAt?: Date | null;
+}
+export interface ChatSessionList extends AdditionalDataHolder, Parsable {
+    /**
+     * The items property
+     */
+    items?: ChatSession[] | null;
+    /**
+     * The next_cursor property
+     */
+    nextCursor?: string | null;
+}
+export interface CollectorAction extends Parsable {
+    /**
+     * The action property
+     */
+    action?: string | null;
+    /**
+     * The expected_version property
+     */
+    expectedVersion?: number | null;
+}
+export interface CollectorGroup extends Parsable {
+    /**
+     * The bot_removed property
+     */
+    botRemoved?: boolean | null;
+    /**
+     * The enabled property
+     */
+    enabled?: boolean | null;
+    /**
+     * The external_id property
+     */
+    externalId?: string | null;
+    /**
+     * The id property
+     */
+    id?: string | null;
+    /**
+     * The lark_cli_enabled property
+     */
+    larkCliEnabled?: boolean | null;
+    /**
+     * Default sender for this group, user or bot. Set off to disable replies, including per-message overrides.
+     */
+    larkReplyIdentity?: string | null;
+    /**
+     * user, bot or off. Defaults to the existing CLI setting.
+     */
+    larkSyncIdentity?: string | null;
+    /**
+     * The last_synced_at property
+     */
+    lastSyncedAt?: string | null;
+    /**
+     * The name property
+     */
+    name?: string | null;
+    /**
+     * Polling interval in minutes for GitHub channels or authorized Feishu/Lark groups. Set to 0 to disable.
+     */
+    pollIntervalMinutes?: number | null;
+    /**
+     * Last terminal polling error, cleared after a successful poll.
+     */
+    pollLastError?: string | null;
+    /**
+     * The syncing property
+     */
+    syncing?: boolean | null;
+    /**
+     * The version property
+     */
+    version?: number | null;
+}
+export interface CollectorStatus extends Parsable {
+    /**
+     * The detail property
+     */
+    detail?: string | null;
+    /**
+     * The expires_at property
+     */
+    expiresAt?: string | null;
+    /**
+     * The groups property
+     */
+    groups?: CollectorGroup[] | null;
+    /**
+     * The reply_auth property
+     */
+    replyAuth?: LarkReplyAuth | null;
+    /**
+     * The status property
+     */
+    status?: string | null;
+    /**
+     * The user_name property
+     */
+    userName?: string | null;
+    /**
+     * The verification_url property
+     */
+    verificationUrl?: string | null;
 }
 export interface Confirmation extends Parsable {
     /**
@@ -1200,6 +1364,60 @@ export function createChannelListFromDiscriminatorValue(parseNode: ParseNode | u
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ChannelSyncRequest}
+ */
+// @ts-ignore
+export function createChannelSyncRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoChannelSyncRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ChatSession}
+ */
+// @ts-ignore
+export function createChatSessionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoChatSession;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ChatSessionList}
+ */
+// @ts-ignore
+export function createChatSessionListFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoChatSessionList;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CollectorAction}
+ */
+// @ts-ignore
+export function createCollectorActionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCollectorAction;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CollectorGroup}
+ */
+// @ts-ignore
+export function createCollectorGroupFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCollectorGroup;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CollectorStatus}
+ */
+// @ts-ignore
+export function createCollectorStatusFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCollectorStatus;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {Confirmation}
  */
 // @ts-ignore
@@ -1515,11 +1733,65 @@ export function createKnowledgeSourceListFromDiscriminatorValue(parseNode: Parse
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {LarkCliAction}
+ */
+// @ts-ignore
+export function createLarkCliActionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoLarkCliAction;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {LarkCliStatus}
+ */
+// @ts-ignore
+export function createLarkCliStatusFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoLarkCliStatus;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {LarkLoginApp}
  */
 // @ts-ignore
 export function createLarkLoginAppFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoLarkLoginApp;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {LarkMessage}
+ */
+// @ts-ignore
+export function createLarkMessageFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoLarkMessage;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {LarkMessageList}
+ */
+// @ts-ignore
+export function createLarkMessageListFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoLarkMessageList;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {LarkReplyAuth}
+ */
+// @ts-ignore
+export function createLarkReplyAuthFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoLarkReplyAuth;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {LarkReplyRequest}
+ */
+// @ts-ignore
+export function createLarkReplyRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoLarkReplyRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -1605,6 +1877,24 @@ export function createProblemFromDiscriminatorValue(parseNode: ParseNode | undef
 /**
  * Creates a new instance of the appropriate class based on discriminator value
  * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PullRequest}
+ */
+// @ts-ignore
+export function createPullRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPullRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {PullRequestList}
+ */
+// @ts-ignore
+export function createPullRequestListFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoPullRequestList;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
  * @returns {Relation}
  */
 // @ts-ignore
@@ -1646,6 +1936,15 @@ export function createReplyFromDiscriminatorValue(parseNode: ParseNode | undefin
 // @ts-ignore
 export function createReplyRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoReplyRequest;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {ReplySubmitRequest}
+ */
+// @ts-ignore
+export function createReplySubmitRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoReplySubmitRequest;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2070,6 +2369,24 @@ export function createUserListFromDiscriminatorValue(parseNode: ParseNode | unde
 export function createVersionRequestFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoVersionRequest;
 }
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkspaceCLIAction}
+ */
+// @ts-ignore
+export function createWorkspaceCLIActionFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkspaceCLIAction;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {WorkspaceCLI}
+ */
+// @ts-ignore
+export function createWorkspaceCLIFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoWorkspaceCLI;
+}
 export interface Dashboard extends Parsable {
     /**
      * The activity property
@@ -2437,6 +2754,7 @@ export function deserializeIntoCase_environment(case_environment: Partial<Case_e
 export function deserializeIntoCaseChat(caseChat: Partial<CaseChat> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "items": n => { caseChat.items = n.getCollectionOfObjectValues<CaseChatTurn>(createCaseChatTurnFromDiscriminatorValue); },
+        "title": n => { caseChat.title = n.getStringValue(); },
     }
 }
 /**
@@ -2448,6 +2766,7 @@ export function deserializeIntoCaseChat(caseChat: Partial<CaseChat> | undefined 
 export function deserializeIntoCaseChatTurn(caseChatTurn: Partial<CaseChatTurn> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "answer": n => { caseChatTurn.answer = n.getStringValue(); },
+        "chat_id": n => { caseChatTurn.chatId = n.getStringValue(); },
         "error": n => { caseChatTurn.errorEscaped = n.getStringValue(); },
         "id": n => { caseChatTurn.id = n.getStringValue(); },
         "question": n => { caseChatTurn.question = n.getStringValue(); },
@@ -2519,6 +2838,7 @@ export function deserializeIntoCaseQuestion(caseQuestion: Partial<CaseQuestion> 
 export function deserializeIntoChannel(channel: Partial<Channel> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "auto_joined": n => { channel.autoJoined = n.getBooleanValue(); },
+        "bot_removed": n => { channel.botRemoved = n.getBooleanValue(); },
         "capabilities": n => { channel.capabilities = n.getCollectionOfPrimitiveValues<string>("string"); },
         "connector_id": n => { channel.connectorId = n.getStringValue(); },
         "created_at": n => { channel.createdAt = n.getStringValue(); },
@@ -2529,16 +2849,20 @@ export function deserializeIntoChannel(channel: Partial<Channel> | undefined = {
         "focus_scope": n => { channel.focusScope = n.getStringValue(); },
         "id": n => { channel.id = n.getStringValue(); },
         "kind": n => { channel.kind = n.getStringValue(); },
+        "lark_cli_enabled": n => { channel.larkCliEnabled = n.getBooleanValue(); },
+        "lark_events_enabled": n => { channel.larkEventsEnabled = n.getBooleanValue(); },
+        "lark_reply_identity": n => { channel.larkReplyIdentity = n.getStringValue(); },
+        "lark_sync_identity": n => { channel.larkSyncIdentity = n.getStringValue(); },
         "last_error": n => { channel.lastError = n.getStringValue(); },
         "last_polled_at": n => { channel.lastPolledAt = n.getStringValue(); },
         "last_synced_at": n => { channel.lastSyncedAt = n.getStringValue(); },
         "name": n => { channel.name = n.getStringValue(); },
         "notify_channel_id": n => { channel.notifyChannelId = n.getStringValue(); },
-        "notify_issues": n => { channel.notifyIssues = n.getBooleanValue() ?? false; },
-        "poll_interval_minutes": n => { channel.pollIntervalMinutes = n.getNumberValue() ?? 0; },
+        "notify_issues": n => { channel.notifyIssues = n.getBooleanValue(); },
+        "poll_interval_minutes": n => { channel.pollIntervalMinutes = n.getNumberValue(); },
         "poll_last_error": n => { channel.pollLastError = n.getStringValue(); },
-        "poll_scope": n => { channel.pollScope = n.getEnumValue<Channel_poll_scope>(Channel_poll_scopeObject) ?? Channel_poll_scopeObject.Issues; },
-        "pr_action": n => { channel.prAction = n.getEnumValue<Channel_pr_action>(Channel_pr_actionObject) ?? Channel_pr_actionObject.CaseEscaped; },
+        "poll_scope": n => { channel.pollScope = n.getEnumValue<Channel_poll_scope>(Channel_poll_scopeObject); },
+        "pr_action": n => { channel.prAction = n.getEnumValue<Channel_pr_action>(Channel_pr_actionObject); },
         "reply_mode": n => { channel.replyMode = n.getStringValue(); },
         "repository_id": n => { channel.repositoryId = n.getStringValue(); },
         "updated_at": n => { channel.updatedAt = n.getStringValue(); },
@@ -2560,6 +2884,97 @@ export function deserializeIntoChannelList(channelList: Partial<ChannelList> | u
         "items": n => { channelList.items = n.getCollectionOfObjectValues<Channel>(createChannelFromDiscriminatorValue); },
         "next_cursor": n => { channelList.nextCursor = n.getStringValue(); },
         "total": n => { channelList.total = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ChannelSyncRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoChannelSyncRequest(channelSyncRequest: Partial<ChannelSyncRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "end": n => { channelSyncRequest.end = n.getStringValue(); },
+        "expected_version": n => { channelSyncRequest.expectedVersion = n.getNumberValue(); },
+        "start": n => { channelSyncRequest.start = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ChatSession The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoChatSession(chatSession: Partial<ChatSession> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "case_id": n => { chatSession.caseId = n.getStringValue(); },
+        "id": n => { chatSession.id = n.getStringValue(); },
+        "title": n => { chatSession.title = n.getStringValue(); },
+        "updated_at": n => { chatSession.updatedAt = n.getDateValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ChatSessionList The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoChatSessionList(chatSessionList: Partial<ChatSessionList> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { chatSessionList.items = n.getCollectionOfObjectValues<ChatSession>(createChatSessionFromDiscriminatorValue); },
+        "next_cursor": n => { chatSessionList.nextCursor = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CollectorAction The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCollectorAction(collectorAction: Partial<CollectorAction> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "action": n => { collectorAction.action = n.getStringValue(); },
+        "expected_version": n => { collectorAction.expectedVersion = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CollectorGroup The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCollectorGroup(collectorGroup: Partial<CollectorGroup> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "bot_removed": n => { collectorGroup.botRemoved = n.getBooleanValue(); },
+        "enabled": n => { collectorGroup.enabled = n.getBooleanValue(); },
+        "external_id": n => { collectorGroup.externalId = n.getStringValue(); },
+        "id": n => { collectorGroup.id = n.getStringValue(); },
+        "lark_cli_enabled": n => { collectorGroup.larkCliEnabled = n.getBooleanValue(); },
+        "lark_reply_identity": n => { collectorGroup.larkReplyIdentity = n.getStringValue(); },
+        "lark_sync_identity": n => { collectorGroup.larkSyncIdentity = n.getStringValue(); },
+        "last_synced_at": n => { collectorGroup.lastSyncedAt = n.getStringValue(); },
+        "name": n => { collectorGroup.name = n.getStringValue(); },
+        "poll_interval_minutes": n => { collectorGroup.pollIntervalMinutes = n.getNumberValue(); },
+        "poll_last_error": n => { collectorGroup.pollLastError = n.getStringValue(); },
+        "syncing": n => { collectorGroup.syncing = n.getBooleanValue(); },
+        "version": n => { collectorGroup.version = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CollectorStatus The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCollectorStatus(collectorStatus: Partial<CollectorStatus> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "detail": n => { collectorStatus.detail = n.getStringValue(); },
+        "expires_at": n => { collectorStatus.expiresAt = n.getStringValue(); },
+        "groups": n => { collectorStatus.groups = n.getCollectionOfObjectValues<CollectorGroup>(createCollectorGroupFromDiscriminatorValue); },
+        "reply_auth": n => { collectorStatus.replyAuth = n.getObjectValue<LarkReplyAuth>(createLarkReplyAuthFromDiscriminatorValue); },
+        "status": n => { collectorStatus.status = n.getStringValue(); },
+        "user_name": n => { collectorStatus.userName = n.getStringValue(); },
+        "verification_url": n => { collectorStatus.verificationUrl = n.getStringValue(); },
     }
 }
 /**
@@ -3140,6 +3555,35 @@ export function deserializeIntoKnowledgeSourceList(knowledgeSourceList: Partial<
 }
 /**
  * The deserialization information for the current model
+ * @param LarkCliAction The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoLarkCliAction(larkCliAction: Partial<LarkCliAction> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "action": n => { larkCliAction.action = n.getStringValue(); },
+        "target_version": n => { larkCliAction.targetVersion = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param LarkCliStatus The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoLarkCliStatus(larkCliStatus: Partial<LarkCliStatus> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "can_update": n => { larkCliStatus.canUpdate = n.getBooleanValue(); },
+        "checked_at": n => { larkCliStatus.checkedAt = n.getStringValue(); },
+        "current_version": n => { larkCliStatus.currentVersion = n.getStringValue(); },
+        "error": n => { larkCliStatus.errorEscaped = n.getStringValue(); },
+        "latest_version": n => { larkCliStatus.latestVersion = n.getStringValue(); },
+        "pending": n => { larkCliStatus.pending = n.getStringValue(); },
+        "source": n => { larkCliStatus.source = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param LarkLoginApp The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -3149,6 +3593,69 @@ export function deserializeIntoLarkLoginApp(larkLoginApp: Partial<LarkLoginApp> 
         "id": n => { larkLoginApp.id = n.getStringValue(); },
         "name": n => { larkLoginApp.name = n.getStringValue(); },
         "provider": n => { larkLoginApp.provider = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param LarkMessage The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoLarkMessage(larkMessage: Partial<LarkMessage> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "content": n => { larkMessage.content = n.getStringValue(); },
+        "external_id": n => { larkMessage.externalId = n.getStringValue(); },
+        "id": n => { larkMessage.id = n.getStringValue(); },
+        "occurred_at": n => { larkMessage.occurredAt = n.getStringValue(); },
+        "reply_error": n => { larkMessage.replyError = n.getStringValue(); },
+        "reply_identity": n => { larkMessage.replyIdentity = n.getStringValue(); },
+        "reply_status": n => { larkMessage.replyStatus = n.getStringValue(); },
+        "sender_name": n => { larkMessage.senderName = n.getStringValue(); },
+        "version": n => { larkMessage.version = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param LarkMessageList The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoLarkMessageList(larkMessageList: Partial<LarkMessageList> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { larkMessageList.items = n.getCollectionOfObjectValues<LarkMessage>(createLarkMessageFromDiscriminatorValue); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param LarkReplyAuth The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoLarkReplyAuth(larkReplyAuth: Partial<LarkReplyAuth> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "authorization_id": n => { larkReplyAuth.authorizationId = n.getStringValue(); },
+        "detail": n => { larkReplyAuth.detail = n.getStringValue(); },
+        "expires_at": n => { larkReplyAuth.expiresAt = n.getStringValue(); },
+        "status": n => { larkReplyAuth.status = n.getStringValue(); },
+        "user_name": n => { larkReplyAuth.userName = n.getStringValue(); },
+        "verification_url": n => { larkReplyAuth.verificationUrl = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param LarkReplyRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoLarkReplyRequest(larkReplyRequest: Partial<LarkReplyRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "authorization_id": n => { larkReplyRequest.authorizationId = n.getStringValue(); },
+        "body": n => { larkReplyRequest.body = n.getStringValue(); },
+        "confirmed": n => { larkReplyRequest.confirmed = n.getBooleanValue(); },
+        "expected_version": n => { larkReplyRequest.expectedVersion = n.getNumberValue(); },
+        "lark_reply_identity": n => { larkReplyRequest.larkReplyIdentity = n.getStringValue(); },
+        "message_id": n => { larkReplyRequest.messageId = n.getStringValue(); },
+        "message_version": n => { larkReplyRequest.messageVersion = n.getNumberValue(); },
     }
 }
 /**
@@ -3243,6 +3750,7 @@ export function deserializeIntoOwnerRoute(ownerRoute: Partial<OwnerRoute> | unde
         "created_at": n => { ownerRoute.createdAt = n.getStringValue(); },
         "enabled": n => { ownerRoute.enabled = n.getBooleanValue(); },
         "expected_version": n => { ownerRoute.expectedVersion = n.getNumberValue(); },
+        "focus_scope": n => { ownerRoute.focusScope = n.getStringValue(); },
         "id": n => { ownerRoute.id = n.getStringValue(); },
         "module": n => { ownerRoute.module = n.getStringValue(); },
         "primary_id": n => { ownerRoute.primaryId = n.getStringValue(); },
@@ -3332,6 +3840,52 @@ export function deserializeIntoProblem(problem: Partial<Problem> | undefined = {
 }
 /**
  * The deserialization information for the current model
+ * @param PullRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPullRequest(pullRequest: Partial<PullRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "additions": n => { pullRequest.additions = n.getNumberValue(); },
+        "author": n => { pullRequest.author = n.getStringValue(); },
+        "base_ref": n => { pullRequest.baseRef = n.getStringValue(); },
+        "body": n => { pullRequest.body = n.getStringValue(); },
+        "channel_id": n => { pullRequest.channelId = n.getStringValue(); },
+        "closed_at": n => { pullRequest.closedAt = n.getStringValue(); },
+        "created_at": n => { pullRequest.createdAt = n.getStringValue(); },
+        "deletions": n => { pullRequest.deletions = n.getNumberValue(); },
+        "files_changed": n => { pullRequest.filesChanged = n.getNumberValue(); },
+        "head_ref": n => { pullRequest.headRef = n.getStringValue(); },
+        "highlights": n => { pullRequest.highlights = n.getCollectionOfPrimitiveValues<string>("string"); },
+        "html_url": n => { pullRequest.htmlUrl = n.getStringValue(); },
+        "id": n => { pullRequest.id = n.getStringValue(); },
+        "labels": n => { pullRequest.labels = n.getCollectionOfPrimitiveValues<string>("string"); },
+        "merged_at": n => { pullRequest.mergedAt = n.getStringValue(); },
+        "module": n => { pullRequest.module = n.getStringValue(); },
+        "number": n => { pullRequest.number = n.getNumberValue(); },
+        "repository": n => { pullRequest.repository = n.getStringValue(); },
+        "repository_id": n => { pullRequest.repositoryId = n.getStringValue(); },
+        "state": n => { pullRequest.state = n.getStringValue(); },
+        "summary": n => { pullRequest.summary = n.getStringValue(); },
+        "title": n => { pullRequest.title = n.getStringValue(); },
+        "updated_at": n => { pullRequest.updatedAt = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param PullRequestList The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoPullRequestList(pullRequestList: Partial<PullRequestList> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { pullRequestList.items = n.getCollectionOfObjectValues<PullRequest>(createPullRequestFromDiscriminatorValue); },
+        "next_cursor": n => { pullRequestList.nextCursor = n.getStringValue(); },
+        "total": n => { pullRequestList.total = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
  * @param Relation The instance to deserialize into.
  * @returns {Record<string, (node: ParseNode) => void>}
  */
@@ -3398,6 +3952,21 @@ export function deserializeIntoReplyRequest(replyRequest: Partial<ReplyRequest> 
         "evidence_ids": n => { replyRequest.evidenceIds = n.getCollectionOfPrimitiveValues<string>("string"); },
         "expected_version": n => { replyRequest.expectedVersion = n.getNumberValue(); },
         "generate": n => { replyRequest.generate = n.getBooleanValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param ReplySubmitRequest The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoReplySubmitRequest(replySubmitRequest: Partial<ReplySubmitRequest> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "authorization_id": n => { replySubmitRequest.authorizationId = n.getStringValue(); },
+        "channel_version": n => { replySubmitRequest.channelVersion = n.getNumberValue(); },
+        "confirmed": n => { replySubmitRequest.confirmed = n.getBooleanValue(); },
+        "expected_version": n => { replySubmitRequest.expectedVersion = n.getNumberValue(); },
+        "lark_reply_identity": n => { replySubmitRequest.larkReplyIdentity = n.getStringValue(); },
     }
 }
 /**
@@ -4149,6 +4718,35 @@ export function deserializeIntoVersionRequest(versionRequest: Partial<VersionReq
         "reason": n => { versionRequest.reason = n.getStringValue(); },
     }
 }
+/**
+ * The deserialization information for the current model
+ * @param WorkspaceCLI The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkspaceCLI(workspaceCLI: Partial<WorkspaceCLI> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "account": n => { workspaceCLI.account = n.getStringValue(); },
+        "detail": n => { workspaceCLI.detail = n.getStringValue(); },
+        "status": n => { workspaceCLI.status = n.getStringValue(); },
+        "verification_url": n => { workspaceCLI.verificationUrl = n.getStringValue(); },
+        "version": n => { workspaceCLI.version = n.getNumberValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param WorkspaceCLIAction The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoWorkspaceCLIAction(workspaceCLIAction: Partial<WorkspaceCLIAction> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "account": n => { workspaceCLIAction.account = n.getStringValue(); },
+        "action": n => { workspaceCLIAction.action = n.getStringValue(); },
+        "dedicated": n => { workspaceCLIAction.dedicated = n.getBooleanValue(); },
+        "expected_version": n => { workspaceCLIAction.expectedVersion = n.getNumberValue(); },
+    }
+}
 export interface Event extends Parsable {
     /**
      * The actor_id property
@@ -4800,6 +5398,46 @@ export interface KnowledgeSourceList extends Parsable {
      */
     total?: number | null;
 }
+export interface LarkCliAction extends Parsable {
+    /**
+     * The action property
+     */
+    action?: string | null;
+    /**
+     * The target_version property
+     */
+    targetVersion?: string | null;
+}
+export interface LarkCliStatus extends Parsable {
+    /**
+     * The can_update property
+     */
+    canUpdate?: boolean | null;
+    /**
+     * The checked_at property
+     */
+    checkedAt?: string | null;
+    /**
+     * The current_version property
+     */
+    currentVersion?: string | null;
+    /**
+     * The error property
+     */
+    errorEscaped?: string | null;
+    /**
+     * The latest_version property
+     */
+    latestVersion?: string | null;
+    /**
+     * The pending property
+     */
+    pending?: string | null;
+    /**
+     * The source property
+     */
+    source?: string | null;
+}
 export interface LarkLoginApp extends Parsable {
     /**
      * The id property
@@ -4813,6 +5451,106 @@ export interface LarkLoginApp extends Parsable {
      * The provider property
      */
     provider?: string | null;
+}
+export interface LarkMessage extends Parsable {
+    /**
+     * The content property
+     */
+    content?: string | null;
+    /**
+     * The external_id property
+     */
+    externalId?: string | null;
+    /**
+     * The id property
+     */
+    id?: string | null;
+    /**
+     * The occurred_at property
+     */
+    occurredAt?: string | null;
+    /**
+     * The reply_error property
+     */
+    replyError?: string | null;
+    /**
+     * The reply_identity property
+     */
+    replyIdentity?: string | null;
+    /**
+     * The reply_status property
+     */
+    replyStatus?: string | null;
+    /**
+     * The sender_name property
+     */
+    senderName?: string | null;
+    /**
+     * The version property
+     */
+    version?: number | null;
+}
+export interface LarkMessageList extends Parsable {
+    /**
+     * The items property
+     */
+    items?: LarkMessage[] | null;
+}
+export interface LarkReplyAuth extends Parsable {
+    /**
+     * The authorization_id property
+     */
+    authorizationId?: string | null;
+    /**
+     * The detail property
+     */
+    detail?: string | null;
+    /**
+     * The expires_at property
+     */
+    expiresAt?: string | null;
+    /**
+     * The status property
+     */
+    status?: string | null;
+    /**
+     * The user_name property
+     */
+    userName?: string | null;
+    /**
+     * The verification_url property
+     */
+    verificationUrl?: string | null;
+}
+export interface LarkReplyRequest extends Parsable {
+    /**
+     * The authorization_id property
+     */
+    authorizationId?: string | null;
+    /**
+     * The body property
+     */
+    body?: string | null;
+    /**
+     * The confirmed property
+     */
+    confirmed?: boolean | null;
+    /**
+     * The expected_version property
+     */
+    expectedVersion?: number | null;
+    /**
+     * The lark_reply_identity property
+     */
+    larkReplyIdentity?: string | null;
+    /**
+     * The message_id property
+     */
+    messageId?: string | null;
+    /**
+     * The message_version property
+     */
+    messageVersion?: number | null;
 }
 export interface Message extends Parsable {
     /**
@@ -5004,6 +5742,10 @@ export interface OwnerRoute extends Parsable {
      */
     expectedVersion?: number | null;
     /**
+     * Optional scope for AI classification of archived Lark group conversations. Only enabled, non-wildcard routes with a scope participate.
+     */
+    focusScope?: string | null;
+    /**
      * The id property
      */
     id?: string | null;
@@ -5194,6 +5936,114 @@ export interface Problem extends ApiError, Parsable {
      */
     type?: string | null;
 }
+export interface PullRequest extends Parsable {
+    /**
+     * The additions property
+     */
+    additions?: number | null;
+    /**
+     * The author property
+     */
+    author?: string | null;
+    /**
+     * The base_ref property
+     */
+    baseRef?: string | null;
+    /**
+     * The body property
+     */
+    body?: string | null;
+    /**
+     * The channel_id property
+     */
+    channelId?: string | null;
+    /**
+     * The closed_at property
+     */
+    closedAt?: string | null;
+    /**
+     * The created_at property
+     */
+    createdAt?: string | null;
+    /**
+     * The deletions property
+     */
+    deletions?: number | null;
+    /**
+     * The files_changed property
+     */
+    filesChanged?: number | null;
+    /**
+     * The head_ref property
+     */
+    headRef?: string | null;
+    /**
+     * The highlights property
+     */
+    highlights?: string[] | null;
+    /**
+     * The html_url property
+     */
+    htmlUrl?: string | null;
+    /**
+     * The id property
+     */
+    id?: string | null;
+    /**
+     * The labels property
+     */
+    labels?: string[] | null;
+    /**
+     * The merged_at property
+     */
+    mergedAt?: string | null;
+    /**
+     * The module property
+     */
+    module?: string | null;
+    /**
+     * The number property
+     */
+    number?: number | null;
+    /**
+     * The repository property
+     */
+    repository?: string | null;
+    /**
+     * The repository_id property
+     */
+    repositoryId?: string | null;
+    /**
+     * The state property
+     */
+    state?: string | null;
+    /**
+     * The summary property
+     */
+    summary?: string | null;
+    /**
+     * The title property
+     */
+    title?: string | null;
+    /**
+     * The updated_at property
+     */
+    updatedAt?: string | null;
+}
+export interface PullRequestList extends Parsable {
+    /**
+     * The items property
+     */
+    items?: PullRequest[] | null;
+    /**
+     * The next_cursor property
+     */
+    nextCursor?: string | null;
+    /**
+     * The total property
+     */
+    total?: number | null;
+}
 export interface Relation extends Parsable {
     /**
      * The expected_version property
@@ -5283,6 +6133,28 @@ export interface ReplyRequest extends Parsable {
      * The generate property
      */
     generate?: boolean | null;
+}
+export interface ReplySubmitRequest extends Parsable {
+    /**
+     * The authorization_id property
+     */
+    authorizationId?: string | null;
+    /**
+     * The channel_version property
+     */
+    channelVersion?: number | null;
+    /**
+     * The confirmed property
+     */
+    confirmed?: boolean | null;
+    /**
+     * The expected_version property
+     */
+    expectedVersion?: number | null;
+    /**
+     * The lark_reply_identity property
+     */
+    larkReplyIdentity?: string | null;
 }
 export interface Repository extends Parsable {
     /**
@@ -5961,6 +6833,7 @@ export function serializeCase_environment(writer: SerializationWriter, case_envi
 export function serializeCaseChat(writer: SerializationWriter, caseChat: Partial<CaseChat> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!caseChat || isSerializingDerivedType) { return; }
     writer.writeCollectionOfObjectValues<CaseChatTurn>("items", caseChat.items, serializeCaseChatTurn);
+    writer.writeStringValue("title", caseChat.title);
     writer.writeAdditionalData(caseChat.additionalData);
 }
 /**
@@ -5973,6 +6846,7 @@ export function serializeCaseChat(writer: SerializationWriter, caseChat: Partial
 export function serializeCaseChatTurn(writer: SerializationWriter, caseChatTurn: Partial<CaseChatTurn> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!caseChatTurn || isSerializingDerivedType) { return; }
     writer.writeStringValue("answer", caseChatTurn.answer);
+    writer.writeStringValue("chat_id", caseChatTurn.chatId);
     writer.writeStringValue("error", caseChatTurn.errorEscaped);
     writer.writeStringValue("id", caseChatTurn.id);
     writer.writeStringValue("question", caseChatTurn.question);
@@ -6055,14 +6929,18 @@ export function serializeChannel(writer: SerializationWriter, channel: Partial<C
     writer.writeStringValue("focus_scope", channel.focusScope);
     writer.writeStringValue("id", channel.id);
     writer.writeStringValue("kind", channel.kind);
+    writer.writeBooleanValue("lark_cli_enabled", channel.larkCliEnabled);
+    writer.writeBooleanValue("lark_events_enabled", channel.larkEventsEnabled);
+    writer.writeStringValue("lark_reply_identity", channel.larkReplyIdentity);
+    writer.writeStringValue("lark_sync_identity", channel.larkSyncIdentity);
     writer.writeStringValue("last_error", channel.lastError);
     writer.writeStringValue("last_synced_at", channel.lastSyncedAt);
     writer.writeStringValue("name", channel.name);
     writer.writeStringValue("notify_channel_id", channel.notifyChannelId);
-    writer.writeBooleanValue("notify_issues", channel.notifyIssues ?? false);
-    writer.writeNumberValue("poll_interval_minutes", channel.pollIntervalMinutes ?? 0);
-    writer.writeEnumValue<Channel_poll_scope>("poll_scope", channel.pollScope ?? Channel_poll_scopeObject.Issues);
-    writer.writeEnumValue<Channel_pr_action>("pr_action", channel.prAction ?? Channel_pr_actionObject.CaseEscaped);
+    writer.writeBooleanValue("notify_issues", channel.notifyIssues);
+    writer.writeNumberValue("poll_interval_minutes", channel.pollIntervalMinutes);
+    writer.writeEnumValue<Channel_poll_scope>("poll_scope", channel.pollScope);
+    writer.writeEnumValue<Channel_pr_action>("pr_action", channel.prAction);
     writer.writeStringValue("reply_mode", channel.replyMode);
     writer.writeStringValue("repository_id", channel.repositoryId);
     writer.writeStringValue("updated_at", channel.updatedAt);
@@ -6084,6 +6962,97 @@ export function serializeChannelList(writer: SerializationWriter, channelList: P
     writer.writeCollectionOfObjectValues<Channel>("items", channelList.items, serializeChannel);
     writer.writeStringValue("next_cursor", channelList.nextCursor);
     writer.writeNumberValue("total", channelList.total);
+}
+/**
+ * Serializes information the current object
+ * @param ChannelSyncRequest The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeChannelSyncRequest(writer: SerializationWriter, channelSyncRequest: Partial<ChannelSyncRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!channelSyncRequest || isSerializingDerivedType) { return; }
+    writer.writeStringValue("end", channelSyncRequest.end);
+    writer.writeNumberValue("expected_version", channelSyncRequest.expectedVersion);
+    writer.writeStringValue("start", channelSyncRequest.start);
+}
+/**
+ * Serializes information the current object
+ * @param ChatSession The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeChatSession(writer: SerializationWriter, chatSession: Partial<ChatSession> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!chatSession || isSerializingDerivedType) { return; }
+    writer.writeStringValue("case_id", chatSession.caseId);
+    writer.writeStringValue("id", chatSession.id);
+    writer.writeStringValue("title", chatSession.title);
+    writer.writeDateValue("updated_at", chatSession.updatedAt);
+    writer.writeAdditionalData(chatSession.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param ChatSessionList The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeChatSessionList(writer: SerializationWriter, chatSessionList: Partial<ChatSessionList> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!chatSessionList || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<ChatSession>("items", chatSessionList.items, serializeChatSession);
+    writer.writeStringValue("next_cursor", chatSessionList.nextCursor);
+    writer.writeAdditionalData(chatSessionList.additionalData);
+}
+/**
+ * Serializes information the current object
+ * @param CollectorAction The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCollectorAction(writer: SerializationWriter, collectorAction: Partial<CollectorAction> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!collectorAction || isSerializingDerivedType) { return; }
+    writer.writeStringValue("action", collectorAction.action);
+    writer.writeNumberValue("expected_version", collectorAction.expectedVersion);
+}
+/**
+ * Serializes information the current object
+ * @param CollectorGroup The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCollectorGroup(writer: SerializationWriter, collectorGroup: Partial<CollectorGroup> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!collectorGroup || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("enabled", collectorGroup.enabled);
+    writer.writeStringValue("external_id", collectorGroup.externalId);
+    writer.writeStringValue("id", collectorGroup.id);
+    writer.writeBooleanValue("lark_cli_enabled", collectorGroup.larkCliEnabled);
+    writer.writeStringValue("lark_reply_identity", collectorGroup.larkReplyIdentity);
+    writer.writeStringValue("lark_sync_identity", collectorGroup.larkSyncIdentity);
+    writer.writeStringValue("last_synced_at", collectorGroup.lastSyncedAt);
+    writer.writeStringValue("name", collectorGroup.name);
+    writer.writeNumberValue("poll_interval_minutes", collectorGroup.pollIntervalMinutes);
+    writer.writeBooleanValue("syncing", collectorGroup.syncing);
+    writer.writeNumberValue("version", collectorGroup.version);
+}
+/**
+ * Serializes information the current object
+ * @param CollectorStatus The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCollectorStatus(writer: SerializationWriter, collectorStatus: Partial<CollectorStatus> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!collectorStatus || isSerializingDerivedType) { return; }
+    writer.writeStringValue("detail", collectorStatus.detail);
+    writer.writeStringValue("expires_at", collectorStatus.expiresAt);
+    writer.writeCollectionOfObjectValues<CollectorGroup>("groups", collectorStatus.groups, serializeCollectorGroup);
+    writer.writeObjectValue<LarkReplyAuth>("reply_auth", collectorStatus.replyAuth, serializeLarkReplyAuth);
+    writer.writeStringValue("status", collectorStatus.status);
+    writer.writeStringValue("user_name", collectorStatus.userName);
+    writer.writeStringValue("verification_url", collectorStatus.verificationUrl);
 }
 /**
  * Serializes information the current object
@@ -6664,6 +7633,35 @@ export function serializeKnowledgeSourceList(writer: SerializationWriter, knowle
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param LarkCliAction The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeLarkCliAction(writer: SerializationWriter, larkCliAction: Partial<LarkCliAction> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!larkCliAction || isSerializingDerivedType) { return; }
+    writer.writeStringValue("action", larkCliAction.action);
+    writer.writeStringValue("target_version", larkCliAction.targetVersion);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param LarkCliStatus The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeLarkCliStatus(writer: SerializationWriter, larkCliStatus: Partial<LarkCliStatus> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!larkCliStatus || isSerializingDerivedType) { return; }
+    writer.writeBooleanValue("can_update", larkCliStatus.canUpdate);
+    writer.writeStringValue("checked_at", larkCliStatus.checkedAt);
+    writer.writeStringValue("current_version", larkCliStatus.currentVersion);
+    writer.writeStringValue("error", larkCliStatus.errorEscaped);
+    writer.writeStringValue("latest_version", larkCliStatus.latestVersion);
+    writer.writeStringValue("pending", larkCliStatus.pending);
+    writer.writeStringValue("source", larkCliStatus.source);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param LarkLoginApp The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -6673,6 +7671,69 @@ export function serializeLarkLoginApp(writer: SerializationWriter, larkLoginApp:
     writer.writeStringValue("id", larkLoginApp.id);
     writer.writeStringValue("name", larkLoginApp.name);
     writer.writeStringValue("provider", larkLoginApp.provider);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param LarkMessage The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeLarkMessage(writer: SerializationWriter, larkMessage: Partial<LarkMessage> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!larkMessage || isSerializingDerivedType) { return; }
+    writer.writeStringValue("content", larkMessage.content);
+    writer.writeStringValue("external_id", larkMessage.externalId);
+    writer.writeStringValue("id", larkMessage.id);
+    writer.writeStringValue("occurred_at", larkMessage.occurredAt);
+    writer.writeStringValue("reply_error", larkMessage.replyError);
+    writer.writeStringValue("reply_identity", larkMessage.replyIdentity);
+    writer.writeStringValue("reply_status", larkMessage.replyStatus);
+    writer.writeStringValue("sender_name", larkMessage.senderName);
+    writer.writeNumberValue("version", larkMessage.version);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param LarkMessageList The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeLarkMessageList(writer: SerializationWriter, larkMessageList: Partial<LarkMessageList> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!larkMessageList || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<LarkMessage>("items", larkMessageList.items, serializeLarkMessage);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param LarkReplyAuth The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeLarkReplyAuth(writer: SerializationWriter, larkReplyAuth: Partial<LarkReplyAuth> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!larkReplyAuth || isSerializingDerivedType) { return; }
+    writer.writeStringValue("authorization_id", larkReplyAuth.authorizationId);
+    writer.writeStringValue("detail", larkReplyAuth.detail);
+    writer.writeStringValue("expires_at", larkReplyAuth.expiresAt);
+    writer.writeStringValue("status", larkReplyAuth.status);
+    writer.writeStringValue("user_name", larkReplyAuth.userName);
+    writer.writeStringValue("verification_url", larkReplyAuth.verificationUrl);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param LarkReplyRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeLarkReplyRequest(writer: SerializationWriter, larkReplyRequest: Partial<LarkReplyRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!larkReplyRequest || isSerializingDerivedType) { return; }
+    writer.writeStringValue("authorization_id", larkReplyRequest.authorizationId);
+    writer.writeStringValue("body", larkReplyRequest.body);
+    writer.writeBooleanValue("confirmed", larkReplyRequest.confirmed);
+    writer.writeNumberValue("expected_version", larkReplyRequest.expectedVersion);
+    writer.writeStringValue("lark_reply_identity", larkReplyRequest.larkReplyIdentity);
+    writer.writeStringValue("message_id", larkReplyRequest.messageId);
+    writer.writeNumberValue("message_version", larkReplyRequest.messageVersion);
 }
 /**
  * Serializes information the current object
@@ -6762,6 +7823,7 @@ export function serializeOwnerRoute(writer: SerializationWriter, ownerRoute: Par
     writer.writeStringValue("created_at", ownerRoute.createdAt);
     writer.writeBooleanValue("enabled", ownerRoute.enabled);
     writer.writeNumberValue("expected_version", ownerRoute.expectedVersion);
+    writer.writeStringValue("focus_scope", ownerRoute.focusScope);
     writer.writeStringValue("id", ownerRoute.id);
     writer.writeStringValue("module", ownerRoute.module);
     writer.writeStringValue("primary_id", ownerRoute.primaryId);
@@ -6851,6 +7913,52 @@ export function serializeProblem(writer: SerializationWriter, problem: Partial<P
 /**
  * Serializes information the current object
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PullRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePullRequest(writer: SerializationWriter, pullRequest: Partial<PullRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!pullRequest || isSerializingDerivedType) { return; }
+    writer.writeNumberValue("additions", pullRequest.additions);
+    writer.writeStringValue("author", pullRequest.author);
+    writer.writeStringValue("base_ref", pullRequest.baseRef);
+    writer.writeStringValue("body", pullRequest.body);
+    writer.writeStringValue("channel_id", pullRequest.channelId);
+    writer.writeStringValue("closed_at", pullRequest.closedAt);
+    writer.writeStringValue("created_at", pullRequest.createdAt);
+    writer.writeNumberValue("deletions", pullRequest.deletions);
+    writer.writeNumberValue("files_changed", pullRequest.filesChanged);
+    writer.writeStringValue("head_ref", pullRequest.headRef);
+    writer.writeCollectionOfPrimitiveValues<string>("highlights", pullRequest.highlights);
+    writer.writeStringValue("html_url", pullRequest.htmlUrl);
+    writer.writeStringValue("id", pullRequest.id);
+    writer.writeCollectionOfPrimitiveValues<string>("labels", pullRequest.labels);
+    writer.writeStringValue("merged_at", pullRequest.mergedAt);
+    writer.writeStringValue("module", pullRequest.module);
+    writer.writeNumberValue("number", pullRequest.number);
+    writer.writeStringValue("repository", pullRequest.repository);
+    writer.writeStringValue("repository_id", pullRequest.repositoryId);
+    writer.writeStringValue("state", pullRequest.state);
+    writer.writeStringValue("summary", pullRequest.summary);
+    writer.writeStringValue("title", pullRequest.title);
+    writer.writeStringValue("updated_at", pullRequest.updatedAt);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param PullRequestList The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializePullRequestList(writer: SerializationWriter, pullRequestList: Partial<PullRequestList> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!pullRequestList || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<PullRequest>("items", pullRequestList.items, serializePullRequest);
+    writer.writeStringValue("next_cursor", pullRequestList.nextCursor);
+    writer.writeNumberValue("total", pullRequestList.total);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param Relation The instance to serialize from.
  * @param writer Serialization writer to use to serialize this model
  */
@@ -6919,6 +8027,21 @@ export function serializeReplyRequest(writer: SerializationWriter, replyRequest:
     writer.writeCollectionOfPrimitiveValues<string>("evidence_ids", replyRequest.evidenceIds);
     writer.writeNumberValue("expected_version", replyRequest.expectedVersion);
     writer.writeBooleanValue("generate", replyRequest.generate);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param ReplySubmitRequest The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeReplySubmitRequest(writer: SerializationWriter, replySubmitRequest: Partial<ReplySubmitRequest> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!replySubmitRequest || isSerializingDerivedType) { return; }
+    writer.writeStringValue("authorization_id", replySubmitRequest.authorizationId);
+    writer.writeNumberValue("channel_version", replySubmitRequest.channelVersion);
+    writer.writeBooleanValue("confirmed", replySubmitRequest.confirmed);
+    writer.writeNumberValue("expected_version", replySubmitRequest.expectedVersion);
+    writer.writeStringValue("lark_reply_identity", replySubmitRequest.larkReplyIdentity);
 }
 /**
  * Serializes information the current object
@@ -7702,6 +8825,35 @@ export function serializeVersionRequest(writer: SerializationWriter, versionRequ
     writer.writeNumberValue("expected_version", versionRequest.expectedVersion);
     writer.writeBooleanValue("force", versionRequest.force);
     writer.writeStringValue("reason", versionRequest.reason);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkspaceCLI The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkspaceCLI(writer: SerializationWriter, workspaceCLI: Partial<WorkspaceCLI> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workspaceCLI || isSerializingDerivedType) { return; }
+    writer.writeStringValue("account", workspaceCLI.account);
+    writer.writeStringValue("detail", workspaceCLI.detail);
+    writer.writeStringValue("status", workspaceCLI.status);
+    writer.writeStringValue("verification_url", workspaceCLI.verificationUrl);
+    writer.writeNumberValue("version", workspaceCLI.version);
+}
+/**
+ * Serializes information the current object
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param WorkspaceCLIAction The instance to serialize from.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeWorkspaceCLIAction(writer: SerializationWriter, workspaceCLIAction: Partial<WorkspaceCLIAction> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!workspaceCLIAction || isSerializingDerivedType) { return; }
+    writer.writeStringValue("account", workspaceCLIAction.account);
+    writer.writeStringValue("action", workspaceCLIAction.action);
+    writer.writeBooleanValue("dedicated", workspaceCLIAction.dedicated);
+    writer.writeNumberValue("expected_version", workspaceCLIAction.expectedVersion);
 }
 export interface SourceThread extends AdditionalDataHolder, Parsable {
     /**
@@ -8552,6 +9704,46 @@ export interface VersionRequest extends Parsable {
      * The reason property
      */
     reason?: string | null;
+}
+export interface WorkspaceCLI extends Parsable {
+    /**
+     * The account property
+     */
+    account?: string | null;
+    /**
+     * The detail property
+     */
+    detail?: string | null;
+    /**
+     * The status property
+     */
+    status?: string | null;
+    /**
+     * The verification_url property
+     */
+    verificationUrl?: string | null;
+    /**
+     * The version property
+     */
+    version?: number | null;
+}
+export interface WorkspaceCLIAction extends Parsable {
+    /**
+     * The account property
+     */
+    account?: string | null;
+    /**
+     * The action property
+     */
+    action?: string | null;
+    /**
+     * The dedicated property
+     */
+    dedicated?: boolean | null;
+    /**
+     * The expected_version property
+     */
+    expectedVersion?: number | null;
 }
 export const AdmissionDecision_outcomeObject = {
     Accepted: "accepted",

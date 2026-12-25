@@ -164,6 +164,9 @@ func (s *Service) freezeContext(ctx context.Context, q DB, t, input Data) error 
 		"case":        string(JSON(caseContent)),
 		"task_inputs": string(JSON(index)),
 	}
+	if err := rejectLegacyLogEvidence(Object(input, "argos_refs")); err != nil {
+		return err
+	}
 	if len(references) > 0 {
 		documents["reference_inputs"] = string(JSON(references))
 	}

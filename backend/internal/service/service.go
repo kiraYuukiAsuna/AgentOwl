@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"agentowl/backend/internal/integration"
@@ -76,11 +77,13 @@ type RunnerAPI interface {
 }
 
 type Service struct {
-	DB     *pgxpool.Pool
-	Config platform.Config
-	Vault  *integration.Vault
-	Model  *integration.ModelClient // Test injection only; production reads system_settings.
-	Redis  *redis.Client
+	chatSkills *chatSkillLibrary
+	cliUse     *sync.RWMutex
+	DB         *pgxpool.Pool
+	Config     platform.Config
+	Vault      *integration.Vault
+	Model      *integration.ModelClient // Test injection only; production reads system_settings.
+	Redis      *redis.Client
 }
 
 func New(db *pgxpool.Pool, c platform.Config) (*Service, error) {
@@ -88,7 +91,7 @@ func New(db *pgxpool.Pool, c platform.Config) (*Service, error) {
 	if e != nil {
 		return nil, e
 	}
-	s := &Service{DB: db, Config: c, Vault: v}
+	s := &Service{DB: db, Config: c, Vault: v, cliUse: new(sync.RWMutex)}
 	if c.RedisURL != "" {
 		o, e := redis.ParseURL(c.RedisURL)
 		if e != nil {

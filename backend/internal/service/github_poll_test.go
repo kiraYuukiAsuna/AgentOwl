@@ -250,9 +250,11 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 		case "/repos/owner/repo/pulls/20/files":
 			_ = json.NewEncoder(w).Encode([]Data{{"filename": "internal/sheets/formula.go", "status": "modified", "additions": 10, "deletions": 2}})
 		case "/repos/owner/repo/pulls/21":
-			_ = json.NewEncoder(w).Encode(Data{"id": 201, "number": 21, "title": "feat(auth): DPoP signer", "body": "bind UAT with keypair", "state": "open", "html_url": "https://github.com/owner/repo/pull/21", "user": Data{"id": 4, "login": "alice"}, "head": Data{"ref": "feat/dpop", "sha": "sha21"}, "base": Data{"ref": "main"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)})
+			_ = json.NewEncoder(w).Encode(Data{"id": 201, "number": 21, "title": "feat(auth): DPoP signer", "body": "bind UAT with keypair " + sampleLogID, "state": "open", "html_url": "https://github.com/owner/repo/pull/21", "user": Data{"id": 4, "login": "alice"}, "head": Data{"ref": "feat/dpop", "sha": "sha21"}, "base": Data{"ref": "main"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)})
 		case "/repos/owner/repo/pulls/21/files":
-			_ = json.NewEncoder(w).Encode([]Data{{"filename": "internal/auth/dpop.go", "status": "added", "additions": 45, "deletions": 0, "patch": "@@ -0,0 +1,5 @@\n+package auth\n+func SignDPoP() {}"}})
+			_ = json.NewEncoder(w).Encode([]Data{{"sha": "53f533d32f628f5eab84b64a735eb0e044c80532", "filename": "internal/auth/dpop.go", "status": "added", "additions": 45, "deletions": 0, "patch": "@@ -0,0 +1,5 @@\n+package auth\n+func SignDPoP() {}"}})
+		case "/repos/owner/repo/git/blobs/53f533d32f628f5eab84b64a735eb0e044c80532":
+			_ = json.NewEncoder(w).Encode(Data{"sha": "53f533d32f628f5eab84b64a735eb0e044c80532", "encoding": "base64", "size": 39, "content": "cGFja2FnZSBhdXRoCi8vIERQb1AgZnVsbCBmaWxlIGNvbnRleHQK"})
 		case "/repos/owner/repo/pulls/22":
 			_ = json.NewEncoder(w).Encode(Data{"id": 202, "number": 22, "title": "docs: formatting", "body": "whitespace", "state": "open", "html_url": "https://github.com/owner/repo/pull/22", "user": Data{"id": 5, "login": "carol"}, "head": Data{"ref": "chore/fmt", "sha": "sha22"}, "base": Data{"ref": "main"}, "created_at": now.Add(-2 * time.Minute), "updated_at": now.Add(-2 * time.Minute)})
 		case "/repos/owner/repo/pulls/22/files":
@@ -265,12 +267,23 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 	defer ghServer.Close()
 
 	var sawConfiguredScope atomic.Bool
+	var sawPRKnowledgeAndRepo atomic.Bool
+	var lastKnowledgeID string
 	modelServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(Data{})
 		var req Data
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		raw, _ = json.Marshal(req)
 		text := string(raw)
+		if strings.Contains(text, "citation_ids") && lastKnowledgeID != "" {
+			supportModelResponse(w, Data{
+				"disposition":  "answer",
+				"text":         "根据 DPoP 方案文档与源码分析，刷新 401 系服务端时钟偏移未同步所致，升级 v2 存储后可自动校准。",
+				"citation_ids": []string{lastKnowledgeID},
+				"missing_info": []string{},
+			})
+			return
+		}
 		if strings.Contains(text, "support_classification") {
 			if strings.Contains(text, "仅关注授权认证核心逻辑") {
 				sawConfiguredScope.Store(true)
@@ -287,6 +300,12 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 			return
 		}
 		if strings.Contains(text, "SignDPoP") {
+			if strings.Contains(text, "argos_diagnosis") {
+				t.Error("PR summary unexpectedly received a log lookup")
+			}
+			if strings.Contains(text, "DPoP 令牌绑定技术方案") && strings.Contains(text, "DPoP full file context") {
+				sawPRKnowledgeAndRepo.Store(true)
+			}
 			supportModelResponse(w, Data{
 				"in_scope":   true,
 				"module":     "auth",
@@ -313,6 +332,7 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 			"name":                  "GitHub Auth Watch",
 			"connector_id":          ghCo,
 			"external_id":           "owner/repo",
+			"visibility":            "internal",
 			"reply_mode":            "draft",
 			"enabled":               true,
 			"poll_interval_minutes": 5,
@@ -326,6 +346,13 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 		})
 	})
 	if _, err := s.DB.Exec(ctx, `UPDATE configs SET data=data||$2::jsonb WHERE id=$1`, Str(ghCh, "id"), JSON(Data{"poll_started_at": started.Format(time.RFC3339Nano), "poll_cursor": cursor.Format(time.RFC3339Nano)})); err != nil {
+		t.Fatal(err)
+	}
+
+	expectNoBytedCLI(t)
+	kDocID := ID()
+	lastKnowledgeID = kDocID
+	if _, err := s.DB.Exec(ctx, `INSERT INTO knowledge(id,title,body,module,status,visibility,author_id) VALUES($1,'Lark CLI DPoP 令牌绑定技术方案','DPoP 刷新令牌遇到 clock skew 401 时需读取 DPoP-Nonce 与服务端时间头同步时钟。','auth','published','internal',$2)`, kDocID, a.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -353,6 +380,13 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 	if n := supportCount(t, s, "SELECT count(*) FROM external_operations WHERE kind='notify' AND dedupe_key LIKE 'pr-notify:%'"); n != 1 {
 		t.Fatalf("expected exactly 1 PR notification (for #21 only), got %d", n)
 	}
+	if n := supportCount(t, s, "SELECT count(*) FROM pull_requests WHERE repository='owner/repo'"); n != 1 {
+		t.Fatalf("expected 1 persisted pull_requests row (#21 only), got %d", n)
+	}
+	prList, err := s.List(ctx, Actor{ID: "admin", Roles: []string{"admin"}}, "pull-requests", map[string][]string{"state": {"open"}, "q": {"#21"}})
+	if err != nil || prList["total"] != 1 {
+		t.Fatalf("expected List pull-requests total=1, got %v err=%v", prList, err)
+	}
 	var prCardBody, prCardURL string
 	if err := s.DB.QueryRow(ctx, "SELECT request->>'body', request->>'approval_url' FROM external_operations WHERE dedupe_key LIKE 'pr-notify:%'").Scan(&prCardBody, &prCardURL); err != nil {
 		t.Fatal(err)
@@ -361,7 +395,11 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 		t.Fatalf("unexpected PR notification card: body=%q url=%q", prCardBody, prCardURL)
 	}
 
-	// Process Issue #11 through ingest -> classify -> verify focus_scope passed and issue notification queued!
+	if !sawPRKnowledgeAndRepo.Load() {
+		t.Fatal("expected PR summarization to receive matched knowledge_docs and repo_files blob context")
+	}
+
+	// Process Issue #11 through ingest -> classify -> answer -> verify grounded issue notification!
 	var evID string
 	if err := s.DB.QueryRow(ctx, "SELECT id FROM ingest_events WHERE connector_id=$1", ghCo).Scan(&evID); err != nil {
 		t.Fatal(err)
@@ -379,7 +417,159 @@ func TestGitHubModuleFilterAndPRSummaryNotification(t *testing.T) {
 	if !sawConfiguredScope.Load() {
 		t.Fatal("classify did not receive configured_support_scope from channel focus_scope")
 	}
+	var replyID string
+	if err := s.DB.QueryRow(ctx, "SELECT id FROM replies WHERE case_id=$1", caseID).Scan(&replyID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ProcessSupportJob(ctx, "answer", Data{"reply_id": replyID, "automatic": true}); err != nil {
+		t.Fatal(err)
+	}
 	if n := supportCount(t, s, "SELECT count(*) FROM external_operations WHERE kind='notify' AND dedupe_key LIKE 'issue-notify:%'"); n != 1 {
 		t.Fatalf("expected 1 issue notification to Feishu group, got %d", n)
+	}
+	var issueCardBody string
+	if err := s.DB.QueryRow(ctx, "SELECT request->>'body' FROM external_operations WHERE dedupe_key LIKE 'issue-notify:%'").Scan(&issueCardBody); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(issueCardBody, "源码与方案研判：") || !strings.Contains(issueCardBody, "时钟偏移") || !strings.Contains(issueCardBody, "参考文档：Lark CLI DPoP 令牌绑定技术方案") {
+		t.Fatalf("expected grounded analysis & doc title in issue card, got: %q", issueCardBody)
+	}
+	ghCases, err := s.List(ctx, Actor{ID: "admin", Roles: []string{"admin"}}, "cases", map[string][]string{"source": {"github"}})
+	if err != nil || ghCases["total"] != 1 {
+		t.Fatalf("expected 1 github case via source filter, got %v err=%v", ghCases, err)
+	}
+	fsCases, err := s.List(ctx, Actor{ID: "admin", Roles: []string{"admin"}}, "cases", map[string][]string{"source": {"feishu"}})
+	if err != nil || fsCases["total"] != 0 {
+		t.Fatalf("expected 0 feishu cases via source filter, got %v err=%v", fsCases, err)
+	}
+}
+
+func TestGitHubIssueCommentsNeverSplitCaseAndBackfillRoot(t *testing.T) {
+	s, a := testService(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	started := now.Add(-15 * time.Minute)
+	cursor := now.Add(-5 * time.Minute)
+
+	var phase atomic.Int32
+	phase.Store(1)
+
+	ghServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/owner/repo/issues":
+			_ = json.NewEncoder(w).Encode([]Data{
+				// Issue #2940: created BEFORE poll_started_at, updated recently due to comment(s)
+				{
+					"id":         294000,
+					"number":     2940,
+					"title":      "auth login device code timeout",
+					"body":       "Original issue body about auth login",
+					"html_url":   "https://github.com/owner/repo/issues/2940",
+					"user":       Data{"id": 10, "type": "User"},
+					"created_at": started.Add(-48 * time.Hour),
+					"updated_at": now.Add(-1 * time.Minute),
+				},
+			})
+		case "/repos/owner/repo/issues/2940/comments":
+			comments := []Data{
+				{
+					"id":         7405756299,
+					"body":       "Hi there, could you share a specific example?",
+					"html_url":   "https://github.com/owner/repo/issues/2940#issuecomment-7405756299",
+					"user":       Data{"id": 11, "type": "User"},
+					"created_at": now.Add(-2 * time.Minute),
+					"updated_at": now.Add(-2 * time.Minute),
+				},
+			}
+			if phase.Load() >= 2 {
+				comments = append(comments, Data{
+					"id":         7405756300,
+					"body":       "Sure, here is the reproduction output.",
+					"html_url":   "https://github.com/owner/repo/issues/2940#issuecomment-7405756300",
+					"user":       Data{"id": 10, "type": "User"},
+					"created_at": now.Add(-1 * time.Minute),
+					"updated_at": now.Add(-1 * time.Minute),
+				})
+			}
+			_ = json.NewEncoder(w).Encode(comments)
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer ghServer.Close()
+
+	ghCo := supportConfig(t, s, "connectors", Data{"provider": "github", "owner": "owner", "repo": "repo", "base_url": ghServer.URL}, nil)
+	ghCh := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
+		return s.SaveConfig(ctx, tx, a, "channels", "", Data{
+			"name":                  "GitHub Auth",
+			"connector_id":          ghCo,
+			"external_id":           "owner/repo",
+			"visibility":            "internal",
+			"reply_mode":            "draft",
+			"enabled":               true,
+			"poll_interval_minutes": 5,
+			"poll_scope":            "issues",
+			"watch_keywords":        []string{"auth"},
+		})
+	})
+	if _, err := s.DB.Exec(ctx, `UPDATE configs SET data=data||$2::jsonb WHERE id=$1`, Str(ghCh, "id"), JSON(Data{"poll_started_at": started.Format(time.RFC3339Nano), "poll_cursor": cursor.Format(time.RFC3339Nano)})); err != nil {
+		t.Fatal(err)
+	}
+
+	drainIngest := func() {
+		t.Helper()
+		rows, err := many(ctx, s.DB, "SELECT to_jsonb(ie) FROM ingest_events ie WHERE connector_id=$1 AND status<>'processed' ORDER BY created_at,id", ghCo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range rows {
+			if err := s.consumeSupportEvent(ctx, Str(r, "id")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	// Phase 1: Pre-started Issue #2940 receives its first post-started comment.
+	// Must backfill root issue AND attach comment under ONE single case!
+	if err := s.pollGitHubChannel(ctx, Data{"channel_id": Str(ghCh, "id"), "version": Num(ghCh, "version")}); err != nil {
+		t.Fatal(err)
+	}
+	drainIngest()
+
+	if n := supportCount(t, s, "SELECT count(*) FROM cases WHERE channel_id=$1", Str(ghCh, "id")); n != 1 {
+		t.Fatalf("phase 1: expected 1 case for issue #2940, got %d", n)
+	}
+	c1, err := one(ctx, s.DB, "SELECT to_jsonb(c) FROM cases c WHERE channel_id=$1", Str(ghCh, "id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(Str(c1, "description"), "Original issue body about auth login") || !strings.Contains(Str(c1, "description"), "Hi there, could you share a specific example?") {
+		t.Fatalf("phase 1: expected root issue + reply comment in same case description, got: %q", Str(c1, "description"))
+	}
+
+	// Phase 2: Mark the case resolved/closed, then a second comment arrives on the SAME issue #2940.
+	// Must attach to the SAME case (c1) rather than creating a second duplicate case!
+	if _, err := s.DB.Exec(ctx, "UPDATE cases SET status='closed' WHERE id=$1", Str(c1, "id")); err != nil {
+		t.Fatal(err)
+	}
+	phase.Store(2)
+	if _, err := s.DB.Exec(ctx, `UPDATE configs SET data=data||$2::jsonb WHERE id=$1`, Str(ghCh, "id"), JSON(Data{"poll_cursor": cursor.Format(time.RFC3339Nano)})); err != nil {
+		t.Fatal(err)
+	}
+	curCh, _, err := s.config(ctx, s.DB, Str(ghCh, "id"), "channels")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.pollGitHubChannel(ctx, Data{"channel_id": Str(ghCh, "id"), "version": Num(curCh, "version")}); err != nil {
+		t.Fatal(err)
+	}
+	drainIngest()
+
+	if n := supportCount(t, s, "SELECT count(*) FROM cases WHERE channel_id=$1", Str(ghCh, "id")); n != 1 {
+		t.Fatalf("phase 2: expected comment on closed GitHub issue #2940 to stay in 1 case, got %d cases!", n)
+	}
+	if msgCount := supportCount(t, s, "SELECT count(*) FROM source_messages WHERE case_id=$1", Str(c1, "id")); msgCount != 3 {
+		t.Fatalf("phase 2: expected all 3 messages (root + 2 comments) under same case, got %d", msgCount)
 	}
 }

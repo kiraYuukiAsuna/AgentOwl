@@ -12,7 +12,7 @@ import (
 )
 
 func TestNotificationDraftReplySend(t *testing.T) {
-	for _, scenario := range []string{"send", "private", "answer_draft", "claim_then_send", "send_failed", "send_unknown", "execute_failed", "dispatch_failed", "historical", "claim_changed_reply", "claim_changed_case", "changed_reply", "changed_case", "closed", "unbound", "denied", "queued_reply_changed", "queued_case_changed", "viewer", "wrong_nonce"} {
+	for _, scenario := range []string{"send", "private", "answer_draft", "reply_off", "claim_then_send", "send_failed", "send_unknown", "execute_failed", "dispatch_failed", "historical", "claim_changed_reply", "claim_changed_case", "changed_reply", "changed_case", "closed", "unbound", "denied", "queued_reply_changed", "queued_case_changed", "viewer", "wrong_nonce"} {
 		t.Run(scenario, func(t *testing.T) {
 			f := newFeedbackFixture(t, "feishu")
 			s, ctx := f.s, context.Background()
@@ -32,12 +32,20 @@ func TestNotificationDraftReplySend(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if scenario == "reply_off" {
+				if _, err := s.DB.Exec(ctx, `UPDATE configs SET data=data||'{"lark_reply_identity":"off"}'::jsonb WHERE id=$1`, f.channel); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.DB.Exec(ctx, "UPDATE cases SET reply_mode='auto' WHERE id=$1", Str(f.c, "id")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			knowledge := supportKnowledge(t, s, "public", "Public JWT troubleshooting")
-			notify := supportConfig(t, s, "channels", Data{"connector_id": f.connector, "external_id": "oc_oncall", "enabled": true, "visibility": "internal"}, nil)
+			notify := supportConfig(t, s, "channels", Data{"connector_id": f.connector, "external_id": "oc_oncall", "enabled": true, "lark_events_enabled": false, "visibility": "internal"}, nil)
 			supportConfig(t, s, "owner-routes", Data{"module": "auth", "primary_id": f.actor.ID, "channel_id": notify, "enabled": true}, nil)
 			supportConfig(t, s, "identity-bindings", Data{"provider": "feishu", "app_id": "cli_test", "subject_id": "ou_admin", "principal_id": f.actor.ID}, nil)
 			model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if scenario == "answer_draft" || scenario == "historical" {
+				if scenario == "answer_draft" || scenario == "historical" || scenario == "reply_off" {
 					supportModelResponse(w, Data{"disposition": "answer", "text": "Please provide the JWT error code.", "citation_ids": []string{knowledge}, "missing_info": []string{}})
 					return
 				}
@@ -84,6 +92,15 @@ func TestNotificationDraftReplySend(t *testing.T) {
 				t.Fatal(err)
 			}
 			req := Object(op, "request")
+			if scenario == "reply_off" {
+				actions := Object(req, "card_actions")
+				if actions["send_reply"] != nil || actions["ask_requester"] != nil || actions["claim"] == nil ||
+					supportCount(t, s, "SELECT count(*) FROM approvals WHERE kind='reply_send'") != 0 ||
+					supportCount(t, s, "SELECT count(*) FROM replies WHERE id=$1 AND status='draft'", rid) != 1 {
+					t.Fatal("disabled replies must leave a draft and a read-only notification", actions)
+				}
+				return
+			}
 			if Str(Object(Object(req, "card_actions"), "send_reply"), "reply_id") != rid {
 				t.Fatal("draft notification has no send action")
 			}
@@ -253,8 +270,11 @@ func TestNotificationAskRequesterCreatesApprovedReply(t *testing.T) {
 	}
 	req := Object(op, "request")
 	card := string(notificationCard(Str(op, "id"), req))
-	if !strings.Contains(card, "补问用户") {
-		t.Fatal("notification card missing ask requester action", card)
+	caseURL := s.Config.PublicURL + "/cases/" + Str(f.c, "id")
+	for _, want := range []string{"认领", "人工接管", "补问用户", "查看问题", caseURL} {
+		if !strings.Contains(card, want) {
+			t.Fatalf("notification card missing %q: %s", want, card)
+		}
 	}
 	if _, err = s.DB.Exec(ctx, "UPDATE external_operations SET status='succeeded',remote_id='om_notice' WHERE id=$1", Str(op, "id")); err != nil {
 		t.Fatal(err)
@@ -270,7 +290,7 @@ func TestNotificationAskRequesterCreatesApprovedReply(t *testing.T) {
 
 	h, b := supportCardActionSigned(t, Data{"open_id": "ou_admin", "tenant_key": "tenant_test", "open_message_id": "om_notice", "open_chat_id": "oc_oncall", "token": "verify-test", "action": Data{"name": "ask_requester", "value": Data{"operation_id": Str(op, "id"), "nonce": Str(req, "card_nonce"), "action": "ask_requester"}}})
 	result, err := s.IngestCardAction(ctx, "feishu", f.connector, h, b)
-	if err != nil || !strings.Contains(string(JSON(result)), "已向用户补问") {
+	if err != nil || !strings.Contains(string(JSON(result)), "已向用户补问") || !strings.Contains(string(JSON(result)), "查看问题") || !strings.Contains(string(JSON(result)), caseURL) {
 		t.Fatalf("ask requester action failed: %#v %v", result, err)
 	}
 	reply, err := one(ctx, s.DB, "SELECT to_jsonb(r) FROM replies r WHERE body='请补充更多信息，以便我们继续排查。'")

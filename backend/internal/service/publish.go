@@ -79,6 +79,9 @@ func (s *Service) validateExternal(ctx context.Context, q DB, op Data) error {
 	if err := guardJob(ctx, q); err != nil {
 		return err
 	}
+	if err := rejectLegacyLogEvidence(Object(Object(op, "request"), "argos_ref")); err != nil {
+		return err
+	}
 	if approvalID := Str(op, "approval_id"); approvalID != "" {
 		ap, err := locked(ctx, q, "approvals", approvalID)
 		if err != nil {
@@ -116,11 +119,15 @@ func (s *Service) validateExternal(ctx context.Context, q DB, op Data) error {
 				return Conflict
 			}
 		} else if Str(op, "kind") == "reply_send" {
+			action, req := Object(ap, "action"), Object(op, "request")
+			if (Str(action, "lark_reply_identity") == "user") != personalReply(op) || Hash(JSON(Object(action, "lark_user"))) != Hash(JSON(Object(req, "lark_user"))) {
+				return Conflict
+			}
 			if Str(ap, "subject_type") != "reply" || Str(ap, "subject_id") != Str(op, "subject_id") || Str(Object(ap, "action"), "body") != Str(Object(op, "request"), "body") {
 				return Conflict
 			}
 		}
-	} else if Str(op, "kind") != "notify" && Str(op, "kind") != "read_mark" {
+	} else if !contains([]string{"notify", "read_mark", "lark_user_reply", "lark_bot_reply"}, Str(op, "kind")) {
 		return Forbidden
 	}
 	return nil
@@ -171,7 +178,7 @@ func retryableExternalError(cause error) bool {
 }
 
 func (s *Service) retryExternal(ctx context.Context, op Data, cause error) (bool, error) {
-	if !contains([]string{"reply_send", "notify"}, Str(op, "kind")) || !retryableExternalError(cause) {
+	if personalReply(op) || !contains([]string{"reply_send", "notify"}, Str(op, "kind")) || !retryableExternalError(cause) {
 		return false, nil
 	}
 	settings, err := s.retrySettings(ctx, s.DB)
@@ -247,7 +254,10 @@ func (s *Service) finishExternal(ctx context.Context, op Data, status string, re
 		if e != nil {
 			return e
 		}
-		if status == "succeeded" {
+		if Str(current, "kind") == "lark_user_reply" || Str(current, "kind") == "lark_bot_reply" {
+			return nil
+		}
+		if status == "succeeded" && !personalReply(current) {
 			if e = s.archiveExternalOperation(ctx, tx, current, Data{"remote_id": fallback(Str(result, "remote_id"), Str(current, "remote_id")), "response": response, "issue_number": Num(result, "issue_number")}); e != nil {
 				return e
 			}
@@ -285,7 +295,11 @@ func (s *Service) finishExternal(ctx context.Context, op Data, status string, re
 				return e
 			}
 			if status == "succeeded" {
-				if e = caseEvent(ctx, tx, Str(req, "case_id"), "reply_sent", "system", "机器人回复已发送", Data{"operation_id": Str(op, "id")}); e != nil {
+				label := "机器人回复已发送"
+				if personalReply(op) {
+					label = "个人回复已发送"
+				}
+				if e = caseEvent(ctx, tx, Str(req, "case_id"), "reply_sent", "system", label, Data{"operation_id": Str(op, "id")}); e != nil {
 					return e
 				}
 			}
@@ -556,6 +570,9 @@ func (s *Service) reconcileExternal(ctx context.Context, id string) error {
 	}
 	if !contains([]string{"dispatching", "outcome_unknown"}, Str(op, "status")) {
 		return nil
+	}
+	if personalReply(op) || Str(op, "kind") == "lark_bot_reply" {
+		return s.markExternalUnknown(ctx, op)
 	}
 	if Str(op, "kind") != "publish_pr" {
 		result, found, e := s.ReconcileMessage(ctx, op)

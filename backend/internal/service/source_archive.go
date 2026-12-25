@@ -30,7 +30,7 @@ func sourceRevision(ev integration.Event, occurred time.Time) string {
 	return occurred.Format(time.RFC3339Nano)
 }
 
-func (s *Service) archiveSourceEvent(ctx context.Context, tx pgx.Tx, connectorID string, ch Data, ev integration.Event, caseID, thread string) (Data, error) {
+func (s *Service) archiveSourceEvent(ctx context.Context, tx pgx.Tx, connectorID string, ch Data, ev integration.Event, caseID, thread string, cli *integration.LarkCLIMessage) (Data, error) {
 	content := boundedText(integration.Redact(ev.Text), 64000)
 	if ev.Deleted {
 		content = ""
@@ -41,7 +41,32 @@ func (s *Service) archiveSourceEvent(ctx context.Context, tx pgx.Tx, connectorID
 	if err != nil && err != NotFound {
 		return nil, err
 	}
-	if err == nil && Str(old, "source_revision") == revision && Bool(old, "deleted") == ev.Deleted && Str(old, "content") == content {
+	var metadata []byte
+	name := Str(old, "sender_name")
+	if cli != nil {
+		// History reads never overwrite a native event or resurrect a recalled message.
+		if err == nil {
+			prior := Object(old, "cli_metadata")
+			if old["cli_metadata"] == nil || Bool(old, "deleted") {
+				return nil, nil
+			}
+			if !ev.Deleted && (sourceClock(revision).Before(sourceClock(Str(old, "source_revision"))) || !cli.Updated && Bool(prior, "updated")) {
+				return nil, nil
+			}
+			if ev.ThreadID == "" && Str(old, "platform_thread_id") != "" {
+				ev.ThreadID = Str(old, "platform_thread_id")
+				thread = ev.ThreadID
+			}
+			if Str(old, "raw_digest") == Hash(JSON(ev)) && Bool(prior, "updated") == cli.Updated {
+				return nil, nil
+			}
+		}
+		name = fallback(integration.Redact(cli.Sender.Name), name)
+		for i := range cli.Mentions {
+			cli.Mentions[i].Name = integration.Redact(cli.Mentions[i].Name)
+		}
+		metadata = JSON(Data{"updated": cli.Updated, "mentions": cli.Mentions, "chat_id": ev.ChannelID})
+	} else if err == nil && old["cli_metadata"] == nil && Str(old, "source_revision") == revision && Bool(old, "deleted") == ev.Deleted && Str(old, "content") == content {
 		return old, nil
 	}
 	id := Str(old, "id")
@@ -59,9 +84,9 @@ func (s *Service) archiveSourceEvent(ctx context.Context, tx pgx.Tx, connectorID
 	mentions := append([]string{}, ev.MentionedUserIDs...)
 	caseRef := nullIfBlank(caseID)
 	if Str(old, "id") == "" {
-		_, err = tx.Exec(ctx, `INSERT INTO source_messages(id,connector_id,channel_id,external_id,case_id,actor_id,content,thread_id,root_id,parent_id,platform_thread_id,actor_type,sender_name,message_type,mentioned_subjects,bot,occurred_at,source_url,source_revision,deleted,created_at,raw_digest,content_digest) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'',$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`, id, connectorID, Str(ch, "id"), ev.MessageID, caseRef, ev.ActorID, content, thread, ev.RootID, ev.ParentID, ev.ThreadID, actorKind, ev.MessageType, mentions, ev.Bot, occurred, ev.SourceURL, revision, ev.Deleted, occurred, rawDigest, contentDigest)
+		_, err = tx.Exec(ctx, `INSERT INTO source_messages(id,connector_id,channel_id,external_id,case_id,actor_id,content,thread_id,root_id,parent_id,platform_thread_id,actor_type,message_type,mentioned_subjects,bot,occurred_at,source_url,source_revision,deleted,created_at,raw_digest,content_digest,sender_name,cli_metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`, id, connectorID, Str(ch, "id"), ev.MessageID, caseRef, ev.ActorID, content, thread, ev.RootID, ev.ParentID, ev.ThreadID, actorKind, ev.MessageType, mentions, ev.Bot, occurred, ev.SourceURL, revision, ev.Deleted, occurred, rawDigest, contentDigest, name, metadata)
 	} else {
-		_, err = tx.Exec(ctx, `UPDATE source_messages SET case_id=COALESCE($2::uuid,case_id),actor_id=$3,content=$4,thread_id=$5,root_id=$6,parent_id=$7,platform_thread_id=$8,actor_type=$9,message_type=$10,mentioned_subjects=$11,bot=$12,occurred_at=$13,source_url=$14,source_revision=$15,deleted=$16,raw_digest=$17,content_digest=$18,version=version+1,updated_at=now() WHERE id=$1`, id, caseRef, ev.ActorID, content, thread, ev.RootID, ev.ParentID, ev.ThreadID, actorKind, ev.MessageType, mentions, ev.Bot, occurred, ev.SourceURL, revision, ev.Deleted, rawDigest, contentDigest)
+		_, err = tx.Exec(ctx, `UPDATE source_messages SET cli_metadata=$20,sender_name=$19,case_id=COALESCE($2::uuid,case_id),actor_id=$3,content=$4,thread_id=$5,root_id=$6,parent_id=$7,platform_thread_id=$8,actor_type=$9,message_type=$10,mentioned_subjects=$11,bot=$12,occurred_at=$13,source_url=$14,source_revision=$15,deleted=$16,raw_digest=$17,content_digest=$18,version=version+1,updated_at=now() WHERE id=$1`, id, caseRef, ev.ActorID, content, thread, ev.RootID, ev.ParentID, ev.ThreadID, actorKind, ev.MessageType, mentions, ev.Bot, occurred, ev.SourceURL, revision, ev.Deleted, rawDigest, contentDigest, name, metadata)
 	}
 	if err != nil {
 		return nil, err
@@ -128,8 +153,12 @@ func (s *Service) archiveExternalOperation(ctx context.Context, tx pgx.Tx, op Da
 		platformThread = Str(Object(c, "environment"), "platform_thread_id")
 	}
 	actor := fallback(Str(co, "bot_open_id"), fallback(Str(co, "sender_id"), "agentowl"))
-	thread := sourceThread(integration.Event{Repository: Str(co, "repository"), ChannelID: Str(ch, "external_id"), MessageID: remoteID, RootID: parentID, ParentID: parentID, ThreadID: platformThread})
-	ev := integration.Event{ID: "operation:" + Str(op, "id"), Kind: "agentowl.operation", AppID: Str(co, "app_id"), TenantID: Str(co, "tenant_id"), ChannelID: Str(ch, "external_id"), MessageID: remoteID, ParentID: parentID, ThreadID: platformThread, ActorID: actor, SourceRevision: time.Now().UTC().Format(time.RFC3339Nano), OccurredAt: time.Now().UTC(), Text: body, MessageType: "text", SourceURL: Str(Object(result, "response"), "url"), Repository: Str(co, "repository"), Number: int(Num(result, "issue_number")), Bot: true}
-	_, err = s.archiveSourceEvent(ctx, tx, Str(co, "id"), ch, ev, caseID, thread)
+	effectiveChannelID := Str(ch, "external_id")
+	if Str(co, "provider") == "github" {
+		effectiveChannelID = fallback(Str(Object(c, "environment"), "source_thread"), effectiveChannelID)
+	}
+	thread := sourceThread(integration.Event{Repository: Str(co, "repository"), ChannelID: effectiveChannelID, MessageID: remoteID, RootID: parentID, ParentID: parentID, ThreadID: platformThread})
+	ev := integration.Event{ID: "operation:" + Str(op, "id"), Kind: "agentowl.operation", AppID: Str(co, "app_id"), TenantID: Str(co, "tenant_id"), ChannelID: effectiveChannelID, MessageID: remoteID, ParentID: parentID, ThreadID: platformThread, ActorID: actor, SourceRevision: time.Now().UTC().Format(time.RFC3339Nano), OccurredAt: time.Now().UTC(), Text: body, MessageType: "text", SourceURL: Str(Object(result, "response"), "url"), Repository: Str(co, "repository"), Number: int(Num(result, "issue_number")), Bot: true}
+	_, err = s.archiveSourceEvent(ctx, tx, Str(co, "id"), ch, ev, caseID, thread, nil)
 	return err
 }

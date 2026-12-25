@@ -198,11 +198,11 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 			}
 			return s.finishTaskSource(ctx, tx, id)
 		}
-		if !Bool(ch, "enabled") || connectorDisabled(co) || Str(ch, "connector_id") != Str(in, "connector_id") {
+		historical := strings.HasPrefix(ev.ID, "history:")
+		if !Bool(ch, "enabled") || (!historical && ch["lark_events_enabled"] == false) || connectorDisabled(co) || Str(ch, "connector_id") != Str(in, "connector_id") {
 			return finish()
 		}
 		thread := sourceThread(ev)
-		historical := strings.HasPrefix(ev.ID, "history:")
 		// Bot echoes never initiate a support cycle. Deleted bot messages may still
 		// remove previously stored source data.
 		if ev.Bot && !ev.Deleted {
@@ -211,7 +211,7 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 				return e
 			}
 			if !allowed || ev.ActorID == Str(co, "bot_open_id") || ev.ActorID == Str(co, "sender_id") {
-				if _, err := s.archiveSourceEvent(ctx, tx, Str(in, "connector_id"), ch, ev, "", thread); err != nil {
+				if _, err := s.archiveSourceEvent(ctx, tx, Str(in, "connector_id"), ch, ev, "", thread, nil); err != nil {
 					return err
 				}
 				return finish()
@@ -256,13 +256,15 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 			if !a.IsZero() && !b.IsZero() && b.Before(a) {
 				return finish()
 			}
-			if Str(old, "source_revision") == sourceRevision(ev, sourceOccurredAt(ev)) && Bool(old, "deleted") == ev.Deleted && Str(old, "content") == content {
+			// A silent user import has not gone through the native case workflow yet.
+			if old["cli_metadata"] == nil && Str(old, "source_revision") == sourceRevision(ev, sourceOccurredAt(ev)) && Bool(old, "deleted") == ev.Deleted && Str(old, "content") == content {
 				return finish()
 			}
 		}
 		cid := Str(old, "case_id")
 		if cid == "" {
-			m, err := one(ctx, tx, `SELECT to_jsonb(m) FROM source_messages m JOIN cases c ON c.id=m.case_id WHERE m.connector_id=$1 AND m.channel_id=$2 AND m.case_id IS NOT NULL AND c.status NOT IN ('resolved','closed') AND (($3<>'' AND m.thread_id=$3) OR ($4<>'' AND (m.external_id=$4 OR m.root_id=$4)) OR ($5<>'' AND (m.external_id=$5 OR m.parent_id=$5))) ORDER BY COALESCE(m.occurred_at,m.created_at),m.created_at LIMIT 1`, Str(in, "connector_id"), Str(ch, "id"), thread, ev.RootID, ev.ParentID)
+			allowClosedThread := ev.Repository != "" || (ev.ChatType != "p2p" && (ev.ThreadID != "" || ev.RootID != "" || ev.ParentID != ""))
+			m, err := one(ctx, tx, `SELECT to_jsonb(m) FROM source_messages m JOIN cases c ON c.id=m.case_id WHERE m.connector_id=$1 AND m.channel_id=$2 AND m.case_id IS NOT NULL AND (c.status NOT IN ('resolved','closed') OR $6) AND (($3<>'' AND m.thread_id=$3) OR ($4<>'' AND (m.external_id=$4 OR m.root_id=$4)) OR ($5<>'' AND (m.external_id=$5 OR m.parent_id=$5))) ORDER BY (c.status NOT IN ('resolved','closed')) DESC, c.created_at DESC, COALESCE(m.occurred_at,m.created_at) LIMIT 1`, Str(in, "connector_id"), Str(ch, "id"), thread, ev.RootID, ev.ParentID, allowClosedThread)
 			if err != nil && err != NotFound {
 				return err
 			}
@@ -300,9 +302,14 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 				return e
 			}
 		}
-		message, e := s.archiveSourceEvent(ctx, tx, Str(in, "connector_id"), ch, ev, cid, thread)
+		message, e := s.archiveSourceEvent(ctx, tx, Str(in, "connector_id"), ch, ev, cid, thread, nil)
 		if e != nil {
 			return e
+		}
+		if cid != "" && thread != "" && ev.ChatType != "p2p" {
+			if _, e = tx.Exec(ctx, "UPDATE source_messages SET case_id=$1 WHERE connector_id=$2 AND channel_id=$3 AND thread_id=$4 AND case_id IS NULL", cid, Str(in, "connector_id"), Str(ch, "id"), thread); e != nil {
+				return e
+			}
 		}
 		mid := Str(message, "id")
 		if cid != "" {
@@ -317,6 +324,7 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 			}
 			if !historical {
 				env["historical"] = false
+				delete(env, "lark_archive")
 			}
 			env["external_channel_id"] = ev.ChannelID
 			env["source_number"] = ev.Number
@@ -340,7 +348,7 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 			mentioned := Str(co, "bot_open_id") != "" && contains(ev.MentionedUserIDs, Str(co, "bot_open_id"))
 			if ev.ParentID != "" {
 				var own bool
-				if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM external_operations WHERE remote_id=$1 AND status='succeeded' AND target->>'channel_id'=$2)", ev.ParentID, Str(ch, "id")).Scan(&own); e != nil {
+				if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM external_operations WHERE remote_id=$1 AND kind IN ('reply_send','notify','lark_bot_reply') AND NOT (request ? 'lark_user') AND status='succeeded' AND target->>'channel_id'=$2)", ev.ParentID, Str(ch, "id")).Scan(&own); e != nil {
 					return e
 				}
 				mentioned = mentioned || own
@@ -387,7 +395,7 @@ func (s *Service) consumeSupportEvent(ctx context.Context, id string) error {
 				delete(env, "attachment_app_id")
 				delete(env, "attachment_tenant_id")
 			}
-			_, e = tx.Exec(ctx, "UPDATE cases SET description=$2,environment=$3,status=CASE WHEN status IN ('closed','resolved') AND NOT $4 THEN 'triage' ELSE status END,title=$5,summary='',reply_mode=$6,version=version+1,updated_at=now() WHERE id=$1", cid, description, JSON(env), ev.Deleted, title, replyMode)
+			_, e = tx.Exec(ctx, "UPDATE cases SET description=$2,environment=$3,status=CASE WHEN status IN ('closed','resolved') AND NOT $4 AND NOT $7 THEN 'triage' ELSE status END,title=$5,summary=CASE WHEN $7 THEN summary ELSE '' END,reply_mode=$6,version=version+1,updated_at=now() WHERE id=$1", cid, description, JSON(env), ev.Deleted, title, replyMode, historical)
 			if e != nil {
 				return e
 			}
@@ -522,12 +530,12 @@ func (s *Service) classifySupport(ctx context.Context, p Data) error {
 		}
 		current["version"] = Num(current, "version") + 1
 		current["module"] = module
-		if !Bool(p, "historical") && Str(current, "channel_id") != "" {
-			if e = s.queueChannelIssueNotification(ctx, tx, current, result); e != nil {
-				return e
-			}
-		}
 		if result.SupportRelevance != "in_scope" || result.NeedsHuman || result.Type == "security" {
+			if !Bool(p, "historical") && Str(current, "channel_id") != "" {
+				if e = s.queueChannelIssueNotification(ctx, tx, current, result, "", nil, nil); e != nil {
+					return e
+				}
+			}
 			if Bool(p, "historical") {
 				return caseEvent(ctx, tx, Str(c, "id"), "needs_human", "system", result.Reason, Data{"historical": true})
 			}
@@ -747,6 +755,11 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 			if Bool(p, "historical") {
 				return caseEvent(ctx, tx, Str(c, "id"), "needs_human", "system", reason, Data{"historical": true})
 			}
+			if Str(current, "channel_id") != "" {
+				if e = s.queueChannelIssueNotification(ctx, tx, current, integration.Classification{Type: Str(current, "category"), Reason: Str(current, "summary")}, "", nil, nil); e != nil {
+					return e
+				}
+			}
 			return s.supportHuman(ctx, tx, current, reason, "")
 		}
 		knowledgeIDs := []string{}
@@ -824,9 +837,15 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 				body += fallback(Str(image, "name"), "image")
 			}
 		}
-		_, e = tx.Exec(ctx, "UPDATE replies SET body=$2,status='draft',evidence_ids=$3,evidence=$4,image_evidence=$5,code_evidence=$6,version=version+1,updated_at=now() WHERE id=$1", Str(r, "id"), body, knowledgeIDs, JSON(used), JSON(imageRefs), JSON(codeUsed))
+		_, e = tx.Exec(ctx, "UPDATE replies SET body=$2,status='draft',evidence_ids=$3,evidence=$4,image_evidence=$5,code_evidence=$6,argos_ref=NULL,version=version+1,updated_at=now() WHERE id=$1", Str(r, "id"), body, knowledgeIDs, JSON(used), JSON(imageRefs), JSON(codeUsed))
 		if e != nil {
 			return e
+		}
+		if !Bool(p, "historical") && Str(current, "channel_id") != "" {
+			groundedText := integration.Redact(strings.TrimSpace(answer.Text), redactions...)
+			if e = s.queueChannelIssueNotification(ctx, tx, current, integration.Classification{Type: Str(current, "category"), Reason: Str(current, "summary")}, groundedText, codeUsed, used); e != nil {
+				return e
+			}
 		}
 		if e = caseEvent(ctx, tx, Str(c, "id"), "answer_generated", "system:model", "回复草稿已生成", Data{"reply_id": Str(r, "id"), "usage": usage, "disposition": answer.Disposition, "image_count": len(imageRefs), "code_count": len(codeUsed)}); e != nil {
 			return e
@@ -848,6 +867,15 @@ func (s *Service) answerSupport(ctx context.Context, p Data) error {
 		ch, co, e := s.caseReplyChannel(ctx, tx, current)
 		if e != nil {
 			return e
+		}
+		if ch["lark_events_enabled"] == false {
+			return nil
+		}
+		if larkReplyIdentity(ch) == "off" {
+			return s.supportHuman(ctx, tx, current, "该群已关闭回复，以下草稿仅供参考："+body, Str(r, "id"))
+		}
+		if larkGroup(ch) && larkReplyIdentity(ch) == "user" {
+			return s.supportHuman(ctx, tx, current, "请在问题页确认个人回复："+body, Str(r, "id"))
 		}
 		if !Bool(ch, "enabled") {
 			return nil
@@ -1366,11 +1394,13 @@ func (s *Service) queueSupportNotification(ctx context.Context, p Data) error {
 			}
 			actions["send_reply"] = Data{"reply_id": replyID, "expected_version": Num(reply, "version"), "case_version": Num(c, "version")}
 		}
+		if source, _, e := s.caseReplyChannel(ctx, tx, c); e == nil && larkGroup(source) && larkReplyIdentity(source) != "bot" {
+			delete(actions, "send_reply")
+			delete(actions, "ask_requester")
+		}
 		opID := ID()
 		request := Data{"case_id": Str(c, "id"), "case_version": Num(c, "version"), "body": integration.Redact(body), "card_nonce": Token(), "card_actions": actions}
-		if replyID != "" {
-			request["case_url"] = strings.TrimRight(s.Config.PublicURL, "/") + "/cases/" + Str(c, "id")
-		}
+		request["case_url"] = strings.TrimRight(s.Config.PublicURL, "/") + "/cases/" + Str(c, "id")
 		target := Data{"channel_id": channelID, "channel_version": Num(ch, "version"), "connector_id": Str(co, "id"), "connector_version": Num(co, "version"), "external_id": Str(ch, "external_id")}
 		key := fmt.Sprintf("notify:%s:%d:%s:%s", Str(c, "id"), Num(c, "version"), stage, Str(p, "approval_id"))
 		if replyID != "" {
@@ -1406,6 +1436,12 @@ func (s *Service) queueSupportNotification(ctx context.Context, p Data) error {
 // The caller owns approval validation, leasing, compare-and-swap and reconcile.
 func (s *Service) DispatchMessage(ctx context.Context, op Data) (Data, error) {
 	kind := Str(op, "kind")
+	if kind == "lark_bot_reply" {
+		return s.dispatchBotArchiveReply(ctx, op)
+	}
+	if personalReply(op) {
+		return s.dispatchLarkReply(ctx, op)
+	}
 	if kind != "reply_send" && kind != "notify" && kind != "read_mark" {
 		return nil, integration.ErrUnsupportedOperation
 	}
@@ -1425,7 +1461,10 @@ func (s *Service) DispatchMessage(ctx context.Context, op Data) (Data, error) {
 	if channelID == "" {
 		return nil, Fail(409, "missing_channel", "消息缺少 chat_id 渠道信息")
 	}
-	if !Bool(ch, "enabled") {
+	if kind != "notify" && larkReplyIdentity(ch) == "off" {
+		return nil, errLarkReplyOff
+	}
+	if !Bool(ch, "enabled") || (kind == "read_mark" && ch["lark_events_enabled"] == false) {
 		return nil, Fail(409, "channel_disabled", "渠道已停用")
 	}
 	if n := Num(target, "channel_version"); n > 0 && n != Num(ch, "version") {
@@ -1520,8 +1559,14 @@ func notificationCard(operationID string, request Data) json.RawMessage {
 		}
 		buttons = append(buttons, Data{"tag": "button", "text": Data{"tag": "plain_text", "content": labels[name]}, "type": "default", "value": Data{"operation_id": operationID, "nonce": Str(request, "card_nonce"), "action": name}})
 	}
-	if link := Str(request, "case_url"); link != "" {
-		buttons = append(buttons, Data{"tag": "button", "text": Data{"tag": "plain_text", "content": "查看草稿"}, "type": "default", "url": link})
+	if link := Str(request, "lark_url"); link != "" {
+		buttons = append(buttons, Data{"tag": "button", "text": Data{"tag": "plain_text", "content": "前往重新授权"}, "type": "primary", "url": link})
+	} else if link := Str(request, "case_url"); link != "" {
+		label := "查看问题"
+		if len(Object(actions, "send_reply")) > 0 {
+			label = "查看草稿"
+		}
+		buttons = append(buttons, Data{"tag": "button", "text": Data{"tag": "plain_text", "content": label}, "type": "default", "url": link})
 	} else if link := Str(request, "approval_url"); link != "" {
 		buttons = append(buttons, Data{"tag": "button", "text": Data{"tag": "plain_text", "content": "查看详情"}, "type": "default", "url": link})
 	}
@@ -1547,7 +1592,7 @@ func notificationResultCard(op Data, action string, duplicate bool) json.RawMess
 	if action == "claim" && Str(request, "reply_approval_id") == "" && len(Object(Object(request, "card_actions"), "send_reply")) > 0 {
 		return notificationCard(Str(op, "id"), Data{"body": Str(request, "body") + "\n已认领", "card_nonce": Str(request, "card_nonce"), "case_url": Str(request, "case_url"), "card_actions": Data{"send_reply": Object(Object(request, "card_actions"), "send_reply")}})
 	}
-	return notificationCard(Str(op, "id"), Data{"body": Str(request, "body") + "\n" + note, "approval_url": fallback(Str(request, "case_url"), Str(request, "approval_url"))})
+	return notificationCard(Str(op, "id"), Data{"body": Str(request, "body") + "\n" + note, "case_url": Str(request, "case_url"), "approval_url": Str(request, "approval_url")})
 }
 
 func (s *Service) supportCaseActive(ctx context.Context, c Data) (bool, error) {

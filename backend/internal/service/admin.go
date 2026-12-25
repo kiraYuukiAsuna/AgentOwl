@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -60,6 +61,7 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		}
 		old["name"] = Str(raw, "name")
 	}
+	previousAppSecret := Str(secrets, "app_secret")
 	for k, v := range b {
 		if contains([]string{"id", "version", "expected_version", "created_at", "updated_at", "secret_configured", "approval_version"}, k) {
 			continue
@@ -67,7 +69,7 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		if kind == "connectors" && (contains([]string{"capabilities", "capability_probes", "last_error", "verified_at", "bot_open_id", "sender_id", "repository", "ws_status", "ws_error", "ws_checked_at"}, k) || k == "status" && !contains([]string{"disabled", "unverified"}, Str(b, "status"))) {
 			continue
 		}
-		if kind == "channels" && contains([]string{"poll_started_at", "poll_cursor", "poll_repository", "poll_last_attempt_at", "last_polled_at", "poll_last_error", "poll_source", "poll_batch_id", "poll_batch_end", "poll_batch_version", "poll_connector_version", "auto_joined", "bot_removed"}, k) {
+		if kind == "channels" && contains([]string{"last_synced_at", "poll_started_at", "poll_cursor", "poll_repository", "poll_last_attempt_at", "last_polled_at", "poll_last_error", "poll_source", "poll_batch_id", "poll_batch_end", "poll_batch_version", "poll_connector_version", "auto_joined", "bot_removed"}, k) {
 			continue
 		}
 		if contains(secretFields, k) {
@@ -96,6 +98,11 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 	policyChanged := create || Hash(JSON(policyAuthority(previous))) != Hash(JSON(policyAuthority(old)))
 	switch kind {
 	case "connectors":
+		if !create && (Str(previous, "provider") != Str(old, "provider") || Str(previous, "app_id") != Str(old, "app_id") || Str(secrets, "app_secret") != previousAppSecret || !larkConnector(old)) {
+			if err := clearCollector(ctx, tx, id); err != nil {
+				return nil, err
+			}
+		}
 		if value, ok := old["user_login_enabled"]; ok {
 			if _, valid := value.(bool); !valid {
 				return nil, Fail(422, "validation", "飞书登录开关必须为布尔值")
@@ -158,16 +165,121 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		if e != nil {
 			return nil, e
 		}
+		changedGroup := !create && (Str(old, "connector_id") != Str(previous, "connector_id") || Str(old, "external_id") != Str(previous, "external_id"))
+		if changedGroup {
+			delete(old, "last_synced_at")
+			delete(old, "poll_last_attempt_at")
+			delete(old, "last_polled_at")
+			delete(old, "poll_last_error")
+			if _, supplied := b["poll_interval_minutes"]; !supplied && Str(connector, "provider") != "github" {
+				delete(old, "poll_interval_minutes")
+			}
+		}
 		interval, e := channelPollInterval(old)
 		if e != nil {
 			return nil, e
 		}
 		provider := Str(connector, "provider")
+		if contains([]string{"feishu", "lark"}, provider) && larkGroup(old) {
+			if v, ok := b["lark_events_enabled"]; ok {
+				if _, valid := v.(bool); !valid {
+					return nil, Fail(422, "validation", "Bot 实时事件开关必须为布尔值")
+				}
+			}
+			if (create || changedGroup) && b["lark_events_enabled"] != nil && b["enabled"] == nil {
+				old["enabled"] = true
+			}
+			if changedGroup {
+				old["lark_sync_identity"] = "off"
+				delete(old, "lark_reply_identity")
+				delete(old, "bot_removed")
+			} else if !create {
+				old["lark_sync_identity"] = larkSyncIdentity(previous)
+				// Restore a legacy paused group only on explicit opt-in, preserving the other setting.
+				optIn := Bool(b, "lark_events_enabled") || Str(b, "lark_reply_identity") == "bot"
+				if optIn && b["enabled"] == nil && !Bool(previous, "enabled") && !Bool(previous, "bot_removed") {
+					old["enabled"] = true
+					old["lark_events_enabled"] = Bool(b, "lark_events_enabled")
+					old["lark_reply_identity"] = larkReplyIdentity(previous)
+				}
+			}
+			if v, ok := b["lark_cli_enabled"]; ok {
+				if _, valid := v.(bool); !valid {
+					return nil, Fail(422, "validation", "lark-cli 采集开关必须为布尔值")
+				}
+				old["lark_sync_identity"] = "off"
+				if Bool(b, "lark_cli_enabled") {
+					old["lark_sync_identity"] = "user"
+				}
+			}
+			if _, ok := b["lark_sync_identity"]; ok {
+				identity := Str(b, "lark_sync_identity")
+				if !contains([]string{"off", "user", "bot"}, identity) {
+					return nil, Fail(422, "validation", "同步身份仅支持 User、Bot 或关闭")
+				}
+				old["lark_sync_identity"] = identity
+			}
+			if _, ok := b["lark_reply_identity"]; ok {
+				identity := Str(b, "lark_reply_identity")
+				if !contains([]string{"user", "bot", "off"}, identity) {
+					return nil, Fail(422, "validation", "回复身份仅支持 User、Bot 或关闭")
+				}
+				if identity == "bot" && !Bool(old, "enabled") {
+					return nil, Fail(422, "disabled", "该群的 Bot 不可用，请检查机器人是否已入群")
+				}
+				old["lark_reply_identity"] = identity
+			}
+			if !Bool(old, "enabled") && !Bool(old, "bot_removed") && Str(old, "lark_reply_identity") == "bot" {
+				delete(old, "lark_reply_identity")
+			}
+			identity := larkSyncIdentity(old)
+			old["lark_cli_enabled"] = identity == "user"
+			if identity == "bot" && (changedGroup || larkSyncIdentity(previous) != "bot") {
+				if !larkConnector(connector) {
+					return nil, Fail(422, "disabled", "请先启用飞书应用")
+				}
+				bot, _, err := s.supportLark(ctx, tx, Str(connector, "id"))
+				if err != nil {
+					return nil, err
+				}
+				if _, err = probeLarkHistory(ctx, bot, Str(old, "external_id")); err != nil {
+					return nil, larkHistoryError(err)
+				}
+			}
+		} else {
+			if _, ok := b["lark_events_enabled"]; ok {
+				return nil, Fail(422, "validation", "仅飞书群支持配置 Bot 实时事件")
+			}
+			if _, ok := b["lark_sync_identity"]; ok {
+				return nil, Fail(422, "validation", "仅飞书群支持配置同步身份")
+			}
+			if _, ok := b["lark_reply_identity"]; ok {
+				return nil, Fail(422, "validation", "仅飞书群支持配置回复身份")
+			}
+			delete(old, "lark_events_enabled")
+			delete(old, "lark_sync_identity")
+			delete(old, "lark_reply_identity")
+			delete(old, "lark_cli_enabled")
+		}
 		if interval > 0 && provider != "github" {
-			return nil, Fail(422, "validation", "定时同步仅支持 GitHub 渠道")
+			if !larkGroup(old) || Str(old, "last_synced_at") == "" {
+				return nil, Fail(422, "validation", "请先完成一次群消息同步，再开启定时同步")
+			}
+			if larkSyncIdentity(old) == "off" && interval != Num(previous, "poll_interval_minutes") {
+				return nil, Fail(422, "validation", "请先选择群同步身份")
+			}
+			if larkSyncIdentity(old) == "user" && (interval != Num(previous, "poll_interval_minutes") || larkSyncIdentity(previous) != "user") {
+				var ready bool
+				if err := tx.QueryRow(ctx, "SELECT EXISTS(SELECT FROM lark_collector_auth WHERE purpose='archive' AND connector_id=$1 AND status='ready')", Str(connector, "id")).Scan(&ready); err != nil {
+					return nil, err
+				}
+				if !larkConnector(connector) || !ready {
+					return nil, Fail(422, "lark_auth", "请在「设置 → lark-cli」完成群消息授权")
+				}
+			}
 		}
 		old["poll_interval_minutes"] = interval
-		if interval > 0 && Bool(old, "enabled") && (Num(previous, "poll_interval_minutes") == 0 || !Bool(previous, "enabled") || Str(previous, "connector_id") != Str(old, "connector_id") || Str(previous, "external_id") != Str(old, "external_id")) {
+		if provider == "github" && interval > 0 && Bool(old, "enabled") && (Num(previous, "poll_interval_minutes") == 0 || !Bool(previous, "enabled") || Str(previous, "connector_id") != Str(old, "connector_id") || Str(previous, "external_id") != Str(old, "external_id")) {
 			now := time.Now().UTC().Truncate(time.Second).Format(time.RFC3339Nano)
 			owner, repo := Str(connector, "owner"), Str(connector, "repo")
 			if rid := fallback(Str(connector, "repository_id"), strings.TrimSpace(Str(old, "repository_id"))); rid != "" && (owner == "" || repo == "") {
@@ -193,7 +305,7 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 			old["reply_mode"] = fallback(Str(old, "reply_mode"), "draft")
 			old["visibility"] = fallback(Str(old, "visibility"), "internal")
 			old["kind"] = fallback(Str(old, "kind"), "chat")
-		} else {
+		} else if _, changed := b["enabled"]; changed {
 			delete(old, "bot_removed")
 		}
 		if !contains([]string{"draft", "mentions", "auto", "manual"}, Str(old, "reply_mode")) {
@@ -403,6 +515,19 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		if e := require(old, "module", "primary_id"); e != nil {
 			return nil, e
 		}
+		scope, ok := old["focus_scope"].(string)
+		if !ok && old["focus_scope"] != nil {
+			return nil, Fail(422, "validation", "AI 关注范围必须为文本")
+		}
+		scope = strings.TrimSpace(scope)
+		if scope == "" || strings.TrimSpace(Str(old, "module")) == "*" {
+			delete(old, "focus_scope")
+		} else {
+			if utf8.RuneCountInString(scope) > 2000 || utf8.RuneCountInString(Str(old, "module")) > 128 {
+				return nil, Fail(422, "validation", "AI 关注范围最多 2000 字符，对应模块名最多 128 字符")
+			}
+			old["focus_scope"] = scope
+		}
 		if !validID(Str(old, "primary_id")) {
 			return nil, Fail(422, "validation", "负责人无效")
 		}
@@ -534,6 +659,11 @@ func (s *Service) DeleteConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id
 		return nil, e
 	}
 	force := Bool(b, "force")
+	if kind == "connectors" {
+		if e = clearCollector(ctx, tx, id); e != nil {
+			return nil, e
+		}
+	}
 	if force {
 		if e = s.detachConfigReferences(ctx, tx, kind, id); e != nil {
 			return nil, e

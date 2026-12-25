@@ -593,6 +593,12 @@ func (l *LarkClient) api(ctx context.Context, method, path string, q url.Values,
 }
 
 type Message struct {
+	Mentions []struct {
+		ID   string `json:"id"`
+		Key  string `json:"key"`
+		Name string `json:"name"`
+	} `json:"mentions"`
+
 	MessageID   string `json:"message_id"`
 	ChatID      string `json:"chat_id"`
 	RootID      string `json:"root_id"`
@@ -607,6 +613,7 @@ type Message struct {
 	} `json:"body"`
 	Sender struct {
 		ID         string `json:"id"`
+		Name       string `json:"name,omitempty"`
 		IDType     string `json:"id_type"`
 		SenderType string `json:"sender_type"`
 	} `json:"sender"`
@@ -631,7 +638,7 @@ type HistoryRequest struct {
 }
 type MessagePage struct {
 	Items     []Message `json:"items"`
-	HasMore   bool      `json:"has_more"`
+	HasMore   *bool     `json:"has_more"`
 	PageToken string    `json:"page_token"`
 }
 
@@ -663,8 +670,12 @@ func (l *LarkClient) History(ctx context.Context, req HistoryRequest) (MessagePa
 	}
 	var out MessagePage
 	err := l.api(ctx, http.MethodGet, "/open-apis/im/v1/messages", q, nil, &out)
-	if err == nil && out.HasMore && out.PageToken == "" {
-		err = &APIError{Provider: "lark", Operation: "history", Code: "missing_cursor"}
+	if err == nil {
+		if out.Items == nil || out.HasMore == nil {
+			err = &APIError{Provider: "lark", Operation: "history", Code: "incomplete_page"}
+		} else if *out.HasMore && strings.TrimSpace(out.PageToken) == "" {
+			err = &APIError{Provider: "lark", Operation: "history", Code: "missing_cursor"}
+		}
 	}
 	return out, err
 }

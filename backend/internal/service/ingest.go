@@ -310,12 +310,16 @@ func (s *Service) ingestVerifiedEvent(ctx context.Context, provider, connectorID
 	if e != nil {
 		return nil, e
 	}
+	// Check after auto-join resolves the channel so it cannot bypass a paused group.
+	if channel["lark_events_enabled"] == false {
+		return Data{"ignored": true}, nil
+	}
 	if (provider == "feishu" || provider == "lark") && !Bool(channel, "private") && event.ChatType != "p2p" && !event.Deleted && !event.Bot && Str(channel, "reply_mode") == "mentions" {
 		mentioned := Str(current, "bot_open_id") != "" && contains(event.MentionedUserIDs, Str(current, "bot_open_id"))
 		if !mentioned {
 			var openCase bool
 			thread := sourceThread(*event)
-			if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_messages m JOIN cases c ON c.id=m.case_id WHERE m.connector_id=$1 AND m.channel_id=$2 AND m.case_id IS NOT NULL AND c.status NOT IN ('resolved','closed') AND (($3<>'' AND m.thread_id=$3) OR ($4<>'' AND (m.external_id=$4 OR m.root_id=$4)) OR ($5<>'' AND (m.external_id=$5 OR m.parent_id=$5))))`, connectorID, Str(channel, "id"), thread, event.RootID, event.ParentID).Scan(&openCase); e != nil {
+			if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM source_messages m JOIN cases c ON c.id=m.case_id WHERE m.connector_id=$1 AND m.channel_id=$2 AND m.case_id IS NOT NULL AND c.status NOT IN ('resolved','closed') AND COALESCE(c.environment->>'lark_archive','false')<>'true' AND (($3<>'' AND m.thread_id=$3) OR ($4<>'' AND (m.external_id=$4 OR m.root_id=$4)) OR ($5<>'' AND (m.external_id=$5 OR m.parent_id=$5))))`, connectorID, Str(channel, "id"), thread, event.RootID, event.ParentID).Scan(&openCase); e != nil {
 				return nil, e
 			}
 			if !openCase {
@@ -408,6 +412,16 @@ func (s *Service) eventChannel(ctx context.Context, q DB, connectorID string, ev
 	return best, nil
 }
 
+func invalidateSourceReplies(ctx context.Context, tx pgx.Tx, id string) error {
+	if _, err := tx.Exec(ctx, "UPDATE replies SET status='stale',version=version+1,updated_at=now() WHERE case_id=$1 AND status IN ('generating','draft','pending','approved','queued')", id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE approvals SET status='stale',version=version+1,updated_at=now() WHERE subject_type='reply' AND subject_id IN(SELECT id FROM replies WHERE case_id=$1) AND status IN ('pending','approved')", id); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (s *Service) persistEvent(ctx context.Context, tx pgx.Tx, connectorID string, channel Data, event integration.Event) (string, bool, error) {
 	event.Text = integration.Redact(event.Text)
 	event.SourceURL = integration.Redact(event.SourceURL)
@@ -457,10 +471,7 @@ func (s *Service) persistEvent(ctx context.Context, tx pgx.Tx, connectorID strin
 			if _, err = tx.Exec(ctx, "UPDATE cases SET version=version+1,updated_at=now() WHERE id=$1", Str(c, "id")); err != nil {
 				return "", false, err
 			}
-			if _, err = tx.Exec(ctx, "UPDATE replies SET status='stale',version=version+1,updated_at=now() WHERE case_id=$1 AND status IN ('generating','draft','pending','approved','queued')", Str(c, "id")); err != nil {
-				return "", false, err
-			}
-			if _, err = tx.Exec(ctx, "UPDATE approvals SET status='stale',version=version+1,updated_at=now() WHERE subject_type='reply' AND subject_id IN(SELECT id FROM replies WHERE case_id=$1) AND status IN ('pending','approved')", Str(c, "id")); err != nil {
+			if err = invalidateSourceReplies(ctx, tx, Str(c, "id")); err != nil {
 				return "", false, err
 			}
 		}
@@ -486,7 +497,7 @@ func (s *Service) persistEvent(ctx context.Context, tx pgx.Tx, connectorID strin
 				e = s.observeCapability(ctx, tx, connectorID, Str(channel, "id"), capability)
 			}
 		}
-		if e == nil && (Str(co, "provider") == "feishu" || Str(co, "provider") == "lark") {
+		if e == nil && larkReplyIdentity(channel) != "off" && (Str(co, "provider") == "feishu" || Str(co, "provider") == "lark") {
 			markID := ID()
 			request := Data{"message_id": event.MessageID, "emoji_type": "Typing", "connector_id": connectorID, "connector_version": Num(co, "version")}
 			target := Data{"channel_id": Str(channel, "id"), "connector_id": connectorID, "connector_version": Num(co, "version"), "external_id": Str(channel, "external_id")}
@@ -642,7 +653,17 @@ func (s *Service) ScheduleResource(ctx context.Context, tx pgx.Tx, a Actor, reso
 			return nil, err
 		}
 		if Str(co, "provider") != "github" {
-			return nil, Fail(422, "unsupported", "飞书 / Lark 群渠道仅通过事件推送接收 @ 消息，不支持拉取历史消息")
+			if !a.Has("admin") {
+				return nil, Forbidden
+			}
+			payload["start"], payload["end"] = Str(b, "start"), Str(b, "end")
+			if err = queueLarkSync(ctx, tx, m, co, payload); err != nil {
+				return nil, err
+			}
+			if err = audit(ctx, tx, a, "lark_sync", resource, id, ""); err != nil {
+				return nil, err
+			}
+			return Data{"status": "accepted", "id": id}, nil
 		}
 		kind, key = "sync_channel", "channel_id"
 	case "knowledge-sources":

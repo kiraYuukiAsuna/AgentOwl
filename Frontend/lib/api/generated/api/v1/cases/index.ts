@@ -51,13 +51,14 @@ export interface CasesRequestBuilderGetQueryParameters {
     limit?: number;
     module?: string;
     q?: string;
+    source?: string;
     status?: string;
     subjectId?: string;
 }
 /**
  * Uri template for the request builder.
  */
-export const CasesRequestBuilderUriTemplate = "{+baseurl}/api/v1/cases{?assignee_id*,channel_id*,cursor*,kind*,limit*,module*,q*,status*,subject_id*}";
+export const CasesRequestBuilderUriTemplate = "{+baseurl}/api/v1/cases{?assignee_id*,channel_id*,cursor*,kind*,limit*,module*,q*,source*,status*,subject_id*}";
 /**
  * Mapper for query parameters from symbol name to serialization name represented as a constant.
  */

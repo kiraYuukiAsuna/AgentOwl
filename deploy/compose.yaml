@@ -105,7 +105,10 @@ services:
     command: [/app/worker]
     environment:
       <<: *config
+      PATH: /data/lark-bin
     volumes:
+      - ./data/lark-bin:/data/lark-bin
+      - ./data/lark-profiles:/data/lark-profiles
       - ./data/artifacts:/data/artifacts
       - ./data/workspaces:/data/workspaces
       - ./data/secrets/database_url:/run/secrets/database_url:ro

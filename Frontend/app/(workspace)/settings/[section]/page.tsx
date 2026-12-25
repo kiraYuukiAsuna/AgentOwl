@@ -46,6 +46,8 @@ import { SearchSelect } from "@/components/search-select";
 import { cn, objectData } from "@/lib/utils";
 import { ConnectionCapabilities } from "@/components/connection-capabilities";
 import { AuthSettingsPanel, ExecutionSettingsPanel, ModelSettingsPanel } from "@/components/runtime-settings";
+import { LarkCollectorPanel } from "@/components/lark-collector";
+import { WorkspaceCLI } from "@/components/workspace-cli";
 import type { Connector } from "@/lib/api/generated/models";
 
 type RecordValue = Record<string, unknown>;
@@ -54,6 +56,8 @@ const navigationGroups = [
     label: "消息与反馈", icon: MessageSquare, links: [
       { id: "connections", label: "平台账号" },
       { id: "channels", label: "消息渠道" },
+      { id: "lark-cli", label: "lark-cli" },
+      { id: "argos", label: "bytedcli" },
     ]
   },
   {
@@ -77,7 +81,52 @@ const navigationGroups = [
 ];
 export default function SettingsPage() {
   const { section } = useParams<{ section: string }>();
-  return <SettingsSection key={section} section={section} />;
+  const { data: me } = useMe();
+  const admin = hasRole(me, "admin");
+  return (
+    <>
+      <PageHeader
+        title="设置"
+      />
+      <nav aria-label="设置分类" className="mb-6 grid gap-3 lg:grid-cols-[1.3fr_2fr_2fr]">
+        {navigationGroups.map((group) => (
+          <div
+            key={group.label}
+            role="group"
+            aria-label={group.label}
+            className="min-w-0 rounded-lg border border-border bg-card p-3"
+          >
+            <p className="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
+              <group.icon aria-hidden="true" className="size-3.5" />
+              {group.label}
+            </p>
+            <div className="flex flex-wrap gap-1">
+              {group.links.filter((link) => !["lark-cli", "argos"].includes(link.id) || admin).map((link) => (
+                <Link
+                  key={link.id}
+                  href={`/settings/${link.id}`}
+                  aria-current={section === link.id ? "page" : undefined}
+                  className={cn(
+                    "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border px-2 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
+                    section === link.id
+                      ? "border-primary/15 bg-primary/8 font-medium text-primary"
+                      : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </div>
+          </div>
+        ))}
+      </nav>
+      {section === "lark-cli" ? (
+        !me ? <Loading /> : admin ? <LarkCollectorPanel /> : <Empty title="仅管理员可以管理 lark-cli" />
+      ) : section === "argos" ? (
+        !me ? <Loading /> : me.id && admin ? <WorkspaceCLI userId={me.id} /> : <Empty title="仅管理员可管理工作区 bytedcli" />
+      ) : <SettingsSection key={section} section={section} />}
+    </>
+  );
 }
 function SettingsSection({ section }: { section: string }) {
   const config = settingsSections[section];
@@ -95,7 +144,7 @@ function SettingsSection({ section }: { section: string }) {
   >(
     config ? ["settings", config.resource] : null,
     () => api.listSettings(config.resource, { limit: 100 }),
-    { refreshInterval: section === "connections" ? 5000 : 0 },
+    { refreshInterval: ["connections", "channels"].includes(section) ? 5000 : 0 },
   );
   const { data: people } = useSWR("principals", () =>
     api.principals({ limit: 100 }),
@@ -168,6 +217,11 @@ function SettingsSection({ section }: { section: string }) {
     }
     if (section === "policies" && r.expiresAt) { const date = new Date(String(r.expiresAt)); if (Number.isFinite(date.getTime())) next.expiresAt = new Date(date.getTime() - date.getTimezoneOffset()*60000).toISOString().slice(0,16); }
     if (section === "policies" && !r.id) next.senderTypes = ["human"];
+    if (section === "channels") {
+      next.lastSyncedAt = r.lastSyncedAt;
+      next.botRemoved = r.botRemoved;
+      next.larkEventsEnabled = r.larkEventsEnabled ?? (r.botRemoved || next.enabled);
+    }
     setValues(next);
   }
   async function save(e: React.FormEvent) {
@@ -260,7 +314,7 @@ function SettingsSection({ section }: { section: string }) {
               onCheckedChange={(v) =>
                 changeValue(f.key, v)
               }
-              className="relative h-6 w-10 rounded-full bg-stone-200 transition data-[state=checked]:bg-primary"
+              className="relative ml-3 h-6 w-10 rounded-full bg-stone-200 align-middle transition data-[state=checked]:bg-primary"
             >
               <Switch.Thumb className="block size-4 translate-x-1 rounded-full bg-white shadow transition data-[state=checked]:translate-x-5" />
             </Switch.Root>
@@ -309,6 +363,8 @@ function SettingsSection({ section }: { section: string }) {
             />
           ) : f.kind === "select" ? (
             <Select
+              disabled={f.disabled}
+              className="disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
               value={String(values[f.key] ?? "")}
               onChange={(e) =>
                 changeValue(f.key, e.target.value)
@@ -376,41 +432,6 @@ function SettingsSection({ section }: { section: string }) {
 
   return (
     <>
-      <PageHeader
-        title="设置"
-      />
-      <nav aria-label="设置分类" className="mb-6 grid gap-3 lg:grid-cols-[1fr_2fr_2fr]">
-        {navigationGroups.map((group) => (
-          <div
-            key={group.label}
-            role="group"
-            aria-label={group.label}
-            className="min-w-0 rounded-lg border border-border bg-card p-3"
-          >
-            <p className="mb-2 flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
-              <group.icon aria-hidden="true" className="size-3.5" />
-              {group.label}
-            </p>
-            <div className="flex flex-wrap gap-1">
-              {group.links.map((link) => (
-                <Link
-                  key={link.id}
-                  href={`/settings/${link.id}`}
-                  aria-current={section === link.id ? "page" : undefined}
-                  className={cn(
-                    "inline-flex min-h-9 flex-1 items-center justify-center whitespace-nowrap rounded-md border px-2 py-1.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40",
-                    section === link.id
-                      ? "border-primary/15 bg-primary/8 font-medium text-primary"
-                      : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
-                  )}
-                >
-                  {link.label}
-                </Link>
-              ))}
-            </div>
-          </div>
-        ))}
-      </nav>
       {section === "model" ? (
         <ModelSettingsPanel />
       ) : section === "execution" ? (
@@ -462,7 +483,20 @@ function SettingsSection({ section }: { section: string }) {
                 <tbody className="divide-y divide-border">
                   {data.items.map((raw) => {
                     const r = raw as unknown as RecordValue;
+                    const account = section === "connections" ? (raw as Connector)
+                      : section === "channels" && String(r.externalId).startsWith("oc_") && !r.private
+                        ? connectors?.items?.find((item) => item.id === r.connectorId) : undefined;
+                    const larkGroup = section === "channels" && (account?.provider === "feishu" || account?.provider === "lark");
+                    const eventsEnabled = r.enabled && r.larkEventsEnabled !== false;
                     function renderCell(key: string) {
+                      if (larkGroup && key === "replyMode" && !eventsEnabled) {
+                        return <span className="text-xs text-muted-foreground" title="Bot 实时事件已暂停">{label(String(r.replyMode ?? ""))}（已暂停）</span>;
+                      }
+                      if (larkGroup && key === "enabled") {
+                        const sync = r.larkSyncIdentity ?? ((r.larkCliEnabled ?? r.enabled) ? "user" : "off");
+                        const reply = r.larkReplyIdentity ?? (r.enabled ? "bot" : "user");
+                        return <span className="whitespace-nowrap">同步 {sync === "bot" ? "Bot" : sync === "user" ? "CLI" : "关闭"} · 实时事件 {eventsEnabled ? "开启" : "关闭"}<br />回复 {reply === "bot" ? "Bot" : reply === "user" ? "User" : "关闭"}</span>;
+                      }
                       if (section === "policies" && key === "notificationEnabled") {
                         return r.notificationEnabled === false ? "关闭" : "开启";
                       }
@@ -498,7 +532,7 @@ function SettingsSection({ section }: { section: string }) {
                       }
                       if (key === "pollIntervalMinutes") {
                         const provider = connectors?.items?.find((item) => item.id === r.connectorId)?.provider ?? "";
-                        if (provider !== "github") return "—";
+                        if (provider !== "github" && !r.lastSyncedAt) return "—";
                         return Number(r[key] ?? 0) > 0 ? `每 ${r[key]} 分钟` : "关闭";
                       }
                       if (key.endsWith("At")) {
@@ -574,6 +608,11 @@ function SettingsSection({ section }: { section: string }) {
                               >
                                 <Info className="size-3.5" />
                                 检查结果
+                              </Button>
+                            )}
+                            {admin && account && (account.provider === "feishu" || account.provider === "lark") && (
+                              <Button asChild variant="ghost" size="sm">
+                                <Link href={{ pathname: "/settings/lark-cli", query: { connector: account.id } }}>lark-cli</Link>
                               </Button>
                             )}
                             {config.action && admin && (section !== "channels" || connectors?.items?.find((item) => item.id === r.connectorId)?.provider === "github") && (

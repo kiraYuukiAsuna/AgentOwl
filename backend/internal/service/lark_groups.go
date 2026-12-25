@@ -98,6 +98,7 @@ func (s *Service) ensureAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, co
 			return nil, false, NotFound
 		}
 		updated := Object(row, "data")
+		updated["lark_cli_enabled"] = cliEnabled(updated)
 		updated["enabled"] = true
 		delete(updated, "bot_removed")
 		if chatName != "" {
@@ -133,6 +134,7 @@ func (s *Service) ensureAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, co
 		"visibility":            "internal",
 		"enabled":               true,
 		"auto_joined":           true,
+		"lark_cli_enabled":      true,
 		"poll_interval_minutes": 0,
 	}
 	if repoID := s.defaultSingleEnabledRepositoryID(ctx, tx); repoID != "" {
@@ -184,6 +186,7 @@ func (s *Service) disableAutoJoinedLarkChannel(ctx context.Context, tx pgx.Tx, c
 	for _, row := range rows {
 		id := Str(row, "id")
 		updated := Object(row, "data")
+		updated["lark_cli_enabled"] = cliEnabled(updated)
 		updated["enabled"] = false
 		updated["bot_removed"] = true
 		version := Num(row, "version") + 1

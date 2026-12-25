@@ -23,6 +23,7 @@ export type SettingField = {
   | "lines"
   | "json";
   required?: boolean;
+  disabled?: boolean;
   placeholder?: string;
   hint?: string;
   options?: { value: string; label: string }[];
@@ -235,7 +236,7 @@ export const settingsSections: Record<string, SettingSection> = {
     columns: [
       { key: "name", label: "渠道" },
       { key: "externalId", label: "接收范围" },
-      { key: "replyMode", label: "回复方式" },
+      { key: "replyMode", label: "自动处理策略" },
       { key: "enabled", label: "状态" },
       { key: "pollIntervalMinutes", label: "定时同步" },
       { key: "lastPolledAt", label: "最近同步" },
@@ -272,7 +273,7 @@ export const settingsSections: Record<string, SettingSection> = {
       },
       {
         key: "replyMode",
-        label: "回复方式",
+        label: "自动处理策略",
         kind: "select",
         options: [
           { value: "draft", label: "仅生成草稿" },
@@ -630,7 +631,15 @@ export const settingsSections: Record<string, SettingSection> = {
         key: "module",
         label: "模块",
         required: true,
-        placeholder: "auth / token / *",
+        placeholder: "例如：auth",
+        hint: "填写一个模块名；* 仅作为默认值班路由。",
+      },
+      {
+        key: "focusScope",
+        label: "AI 关注范围",
+        kind: "textarea",
+        placeholder: "例如：负责登录授权、令牌续期与失效；不负责登录成功后的业务接口报错。",
+        hint: "用于所有飞书 / Lark 群的归档识别。只匹配已启用且填写范围的模块；全部留空时沿用原识别方式。",
       },
       {
         key: "primaryId",
@@ -741,9 +750,29 @@ export function settingFields(
       return condition.values.includes(String(value));
     }) ?? true)
     .filter((field) => section !== "channels" || field.key !== "kind")
+    .filter((field) => section !== "routing" || field.key !== "focusScope" || String(values.module ?? "").trim() !== "*")
     .filter((field) => section !== "policies" || policyFieldVisible(field.key, values))
     .filter((field) => section !== "channels" || !githubChannelFields.has(field.key) || provider === "github")
     .map((field) => {
+      if (section === "channels" && (provider === "feishu" || provider === "lark")) {
+        const paused = values.botRemoved === true || (values.larkEventsEnabled ?? values.enabled) === false;
+        if (field.key === "enabled") return {
+          ...field,
+          key: "larkEventsEnabled",
+          label: "启用 Bot 实时事件",
+          default: values.enabled !== false,
+          hint: values.botRemoved
+            ? "机器人已退群，重新入群后按此设置接收消息。"
+            : "接收群消息和 @ 机器人事件。关闭后仍可同步历史消息、手动回复和接收内部通知。",
+        };
+        if (field.key === "replyMode") return {
+          ...field,
+          disabled: paused,
+          hint: paused
+            ? "实时事件已暂停，恢复后沿用此策略。"
+            : "仅控制实时消息。同步的群聊由 AI 单独识别问题，不自动回复。",
+        };
+      }
       if (section === "channels" && field.key === "externalId") {
         if (provider === "github") return {
           ...field,
@@ -851,7 +880,7 @@ export function settingPayload(
     if (!provider || !platformNames[provider]) throw new Error("请选择有效的平台账号");
     body.kind = provider === "github" ? "issue" : "chat";
     if (provider === "github" && body.replyMode === "mentions") throw new Error("GitHub 渠道请使用草稿、按审批规则回复或人工处理");
-    if (provider !== "github") body.pollIntervalMinutes = 0;
+    if (provider !== "github" && !values.lastSyncedAt) body.pollIntervalMinutes = 0;
     if (Number(body.pollIntervalMinutes ?? 0) > 1440) throw new Error("同步间隔不能超过 1440 分钟");
     if (provider === "github") {
       const scope = String(body.pollScope || "issues");

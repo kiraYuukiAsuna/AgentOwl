@@ -1,33 +1,50 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import useSWR from "swr";
 import { Loader2, Send, Sparkles } from "lucide-react";
 import { api } from "@/lib/api/client";
 import { reportError } from "@/components/common";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/input";
 
 export function CaseChat({
   id,
   title,
-  userId,
   compact,
 }: {
   id: string;
   title?: string | null;
-  userId: string;
   compact?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  return (
+    <Button asChild variant={compact ? "ghost" : "outline"} size={compact ? "sm" : "default"}>
+      <Link href={`/chat/case/${id}`} aria-label={compact ? `AI 对话 · ${title}` : "AI 对话"}>
+        <Sparkles className="size-4 text-primary" />AI 对话
+      </Link>
+    </Button>
+  );
+}
+
+export function ChatPane({ id, fromCase, userId, onSent }: {
+  id?: string; fromCase: boolean; userId: string; onSent: () => void;
+}) {
+  const router = useRouter();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const log = useRef<HTMLDivElement>(null);
+  const mounted = useRef(false);
+  const submitting = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const { data, error, mutate } = useSWR(
-    open ? ["case-chat", userId, id] : null,
-    () => api.caseChat(id),
+    id ? ["chat-turns", userId, fromCase, id] : null,
+    () => fromCase ? api.caseChat(id!) : api.chatTurns(id!),
     {
       refreshInterval: (chat) => {
         const last = chat?.items?.at(-1);
@@ -39,48 +56,55 @@ export function CaseChat({
   const last = turns.at(-1);
   const busy = sending || !!(last && !last.answer && !last.errorEscaped);
   useEffect(() => {
-    if (open && log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [open, last?.id, last?.answer, last?.errorEscaped]);
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [last?.id, last?.answer, last?.errorEscaped]);
 
   async function send(question: string) {
-    if (busy || !question.trim() || !data || error) return;
+    if (submitting.current || busy || !question.trim() || (id && !data) || error) return;
+    submitting.current = true;
     setSending(true);
+    let navigating = false;
     try {
-      await api.askCase(id, question.trim());
-      if (question === draft) setDraft("");
+      if (!id) {
+        const turn = await api.startChat(question.trim());
+        if (!turn?.chatId) throw new Error("未收到对话编号，请刷新历史记录确认");
+        onSent();
+        if (mounted.current) {
+          router.replace(`/chat/thread/${turn.chatId}`);
+          navigating = true;
+        }
+        return;
+      }
+      if (fromCase) await api.askCase(id, question.trim());
+      else await api.askChat(id, question.trim());
+      onSent();
+      if (mounted.current && question === draft) setDraft("");
       await mutate();
     } catch (e) {
       reportError(e);
     } finally {
-      setSending(false);
+      if (!navigating) {
+        submitting.current = false;
+        if (mounted.current) setSending(false);
+      }
     }
   }
 
+  function askSuggestion(event: React.MouseEvent<HTMLButtonElement>) {
+    void send(event.currentTarget.value);
+  }
+
   return (
-    <>
-      <Button
-        variant={compact ? "ghost" : "outline"}
-        size={compact ? "sm" : "default"}
-        onClick={() => setOpen(true)}
-        aria-label={compact ? `AI 对话 · ${title}` : "AI 对话"}
-      >
-        <Sparkles className="size-4 text-primary" />
-        AI 对话
-      </Button>
-      <Dialog
-        open={open}
-        onOpenChange={setOpen}
-        title="AI 对话"
-        description="仅你可见，不会发送给提问人。请勿输入密钥或个人敏感信息。"
-      >
-        <p className="mb-3 line-clamp-2 break-words border-l-2 border-primary pl-3 text-sm font-medium">
-          {title}
-        </p>
+    <section aria-label="当前对话" className="min-w-0 rounded-xl border border-border bg-card p-4 sm:p-6">
+        <div className="mb-3 flex items-start justify-between gap-3 border-b border-border pb-3">
+          <h2 className="line-clamp-2 break-words font-semibold">{error ? "对话不可用" : data?.title || (id ? "对话记录" : "新对话")}</h2>
+          {fromCase && data && !error && <Link className="shrink-0 text-sm text-primary hover:underline" href={`/cases/${id}`}>查看关联问题</Link>}
+        </div>
         <div
           ref={log}
           role="log"
           aria-label="对话记录"
-          className="h-[min(42dvh,26rem)] space-y-5 overflow-y-auto overscroll-contain py-2 pr-2 text-sm"
+          className="h-[clamp(15rem,46dvh,36rem)] space-y-5 overflow-y-auto overscroll-contain py-2 pr-2 text-sm"
         >
           {error ? (
             <p role="alert">
@@ -89,15 +113,16 @@ export function CaseChat({
                 重新加载
               </Button>
             </p>
-          ) : !data ? (
+          ) : id && !data ? (
             <p role="status">正在读取对话…</p>
           ) : !turns.length ? (
             <div className="flex h-full flex-col items-start justify-center gap-2">
               <p className="mb-1 text-muted-foreground">
-                结合问题描述，一起排查原因
+                {fromCase ? "结合问题描述和脱敏日志排查原因" : "输入问题、粘贴脱敏日志，或发送一个 LogID 查找关联问题。"}
               </p>
-              {[
+              {fromCase && [
                 "最可能的原因是什么？怎么验证？",
+                "排查问题描述中的 LogID",
                 "还需要向提问人确认哪些信息？",
               ].map((q) => (
                 <Button
@@ -105,7 +130,8 @@ export function CaseChat({
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => void send(q)}
+                  value={q}
+                  onClick={askSuggestion}
                 >
                   {q}
                 </Button>
@@ -145,7 +171,7 @@ export function CaseChat({
                     ) : (
                       <span className="flex items-center gap-2 text-muted-foreground">
                         <Loader2 className="size-4 animate-spin" />
-                        正在分析，关闭后可回来查看
+                        正在分析，可以稍后回来查看
                       </span>
                     )}
                   </div>
@@ -163,11 +189,11 @@ export function CaseChat({
         >
           <Textarea
             aria-label="向 AI 提问"
-            placeholder="输入问题，或补充排查结果…"
+            placeholder="输入问题、LogID 或脱敏日志片段…"
             maxLength={4000}
             className="min-h-20"
             value={draft}
-            disabled={sending}
+            disabled={sending || !!error}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (
@@ -186,14 +212,13 @@ export function CaseChat({
             </span>
             <Button
               type="submit"
-              disabled={!draft.trim() || busy || !data || !!error}
+              disabled={!draft.trim() || busy || (!!id && !data) || !!error}
             >
               <Send className="size-4" />
               发送
             </Button>
           </div>
         </form>
-      </Dialog>
-    </>
+    </section>
   );
 }

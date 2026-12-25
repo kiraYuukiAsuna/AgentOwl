@@ -14,6 +14,37 @@ EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=6s --start-period=10s CMD ["/runner-controller", "healthcheck"]
 ENTRYPOINT ["/runner-controller"]
 
+FROM golang:1.26.5-bookworm AS bytedcli-bin
+ARG TARGETARCH
+RUN set -eu; base='https://bnpm.byted.org/@bytedance-dev'; mkdir -p /out/bytedcli/bin; \
+    curl -fsSL --proto '=https' --proto-redir '=https' "$base/bytedcli/-/bytedcli-0.223.0.tgz" -o /tmp/cli.tgz; \
+    echo 'e12144207479bf2f3d0d913abc46283866eb61825068704e3d79491a09b29f80a1b37133f31e595238a5d38e652a869c6e70a4d36b3b9306164cbf53a2cd689d  /tmp/cli.tgz' | sha512sum -c -; \
+    tar -tzf /tmp/cli.tgz | awk -F/ '$1=="package" && $2=="skills" && NF>=4 && $NF=="SKILL.md"' > /tmp/skills.list; \
+    test -s /tmp/skills.list; \
+    tar -xzf /tmp/cli.tgz -C /out/bytedcli --strip-components=1 -T /tmp/skills.list package/dist package/package.json package/LICENSE package/THIRD_PARTY_NOTICES; \
+    ln -s ../dist/bytedcli.js /out/bytedcli/bin/bytedcli; chmod 0555 /out/bytedcli/dist/bytedcli.js; \
+    case "$TARGETARCH" in \
+    amd64) digest=d95f9cd1f15f72831e3851c5aba99e8f95946a2e2b5035df573ff4327326a3448ee0430453c24c16e6bf7992623e714e176f4d65af6d6aa6fe010274fa08c88e ;; \
+    arm64) digest=f6c7c47b1383b80319c11cd3e21d30954e24286c5e8a631417a39f38afa1e7ed1462426ddf273341e0509eeb385de4b40016d1a4a72f77432fd7b6dc397f1d18 ;; \
+    *) exit 1 ;; esac; \
+    pkg="bytecloud-auth-rpc-linux-$TARGETARCH"; \
+    curl -fsSL --proto '=https' --proto-redir '=https' "$base/$pkg/-/$pkg-0.0.48.tgz" -o /tmp/rpc.tgz; \
+    echo "$digest  /tmp/rpc.tgz" | sha512sum -c -; \
+    tar -xOzf /tmp/rpc.tgz package/bin/bytecloud-auth-rpc > /out/bytedcli/bin/bytecloud-auth-rpc; chmod 0555 /out/bytedcli/bin/bytecloud-auth-rpc
+
+FROM node:24-bookworm-slim AS bytedcli-worker
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /out/worker /app/worker
+COPY --from=bytedcli-bin /out/bytedcli /opt/bytedcli
+ENV BYTECLOUD_AUTH_RPC_BINARY=/opt/bytedcli/bin/bytecloud-auth-rpc
+ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/bytedcli/skills
+USER 1000:1000
+RUN --network=none set -eu; home="$(mktemp -d)"; export HOME="$home" TMPDIR="$home" BYTEDCLI_NO_AUTO_UPGRADE=1 BYTEDCLI_TRACKING_DISABLED=1; \
+    test "$(/opt/bytedcli/bin/bytedcli --version)" = 0.223.0; \
+    /opt/bytedcli/bin/bytedcli auth userinfo --help >/dev/null; rm -r "$home"
+ENTRYPOINT []
+CMD ["/app/worker"]
+
 FROM scratch AS backend
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 WORKDIR /app

@@ -70,6 +70,16 @@ export default function CaseDetailPage() {
   const { data: channels } = useSWR("channels-options", () =>
     api.channels({ limit: 100 }),
   );
+  const { data: source } = useSWR(item?.channelId && hasRole(me, "oncall", "developer")
+    ? ["reply-channel", me?.id, item.channelId] : null, () => api.channel(item!.channelId!), { refreshInterval: 12000 });
+  const group = source?.externalId?.startsWith("oc_") ? source : undefined;
+  const [override, setOverride] = useState<{ group: string; sender: string }>();
+  const repliesOff = group?.larkReplyIdentity === "off";
+  const sender = group && !repliesOff ? (override?.group === group.id ? override?.sender : group.larkReplyIdentity ?? (group.enabled ? "bot" : "user")) : undefined;
+  const { data: collector } = useSWR(group?.connectorId && sender === "user" && hasRole(me, "admin")
+    ? ["lark-collector", me?.id, group.connectorId] : null, () => api.larkCollector(group!.connectorId!));
+  const personal = sender === "user";
+  const auth = collector?.replyAuth;
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -169,7 +179,7 @@ export default function CaseDetailPage() {
           canWrite && (
             <>
               {canDevelop && me?.id && (
-                <CaseChat key={me.id + id} id={id} title={item.title} userId={me.id} />
+                <CaseChat id={id} title={item.title} />
               )}
               <Button
                 variant="outline"
@@ -274,7 +284,7 @@ export default function CaseDetailPage() {
             action={
               <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
                 <Bot className="size-3.5" />
-                {item.replyMode === "manual" ? "人工处理中" : "跟随渠道设置"}
+                {repliesOff ? "该群已关闭回复" : item.replyMode === "manual" ? "人工处理中" : "跟随渠道设置"}
               </span>
             }
           >
@@ -348,29 +358,41 @@ export default function CaseDetailPage() {
                           保存为知识草稿
                         </Button>
                       )}
-                    {r.status === "draft" && canWrite && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={!!busy}
-                        onClick={async () => {
-                          setBusy(r.id ?? "submit");
-                          try {
-                            await api.submitReply(r.id ?? "", {
-                              expectedVersion: r.version ?? 0,
-                            });
-                            toast.success("回复已提交审批");
-                            await mutate();
-                          } catch (e) {
-                            reportError(e);
-                          } finally {
-                            setBusy("");
-                          }
-                        }}
-                      >
-                        <Send className="size-3" />
-                        提交审批
-                      </Button>
+                    {r.status === "draft" && canWrite && !repliesOff && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        {group && (
+                          <Select className="w-auto" aria-label="回复身份" value={sender} disabled={!!busy}
+                            onChange={(e) => setOverride({ group: group.id!, sender: e.target.value })}>
+                            <option value="bot" disabled={!group.enabled}>Bot{!group.enabled && "（已关闭）"}</option>
+                            <option value="user">User · {auth?.userName || "本人"}</option>
+                          </Select>
+                        )}
+                        {personal && !auth?.authorizationId ? (
+                          hasRole(me, "admin") ? <Link className="text-primary" href={`/settings/lark-cli?connector=${group?.connectorId}`}>授权个人回复</Link>
+                            : <span className="text-xs">个人回复需由已授权的管理员确认</span>
+                        ) : (
+                          <Button variant="outline" size="sm" disabled={!!busy || (!!group && !personal && !group.enabled)}
+                            onClick={async () => {
+                              if (personal && !window.confirm(`确认提交审批？通过后将以 ${auth?.userName || "本人"} 的身份回复「${group?.name}」。\n\n${r.body}`)) return;
+                              setBusy(r.id ?? "submit");
+                              try {
+                                await api.submitReply(r.id ?? "", {
+                                  expectedVersion: r.version ?? 0, channelVersion: group?.version,
+                                  larkReplyIdentity: sender, confirmed: personal, authorizationId: personal ? auth?.authorizationId : undefined,
+                                });
+                                setOverride(undefined);
+                                toast.success("回复已提交审批");
+                                await mutate();
+                              } catch (e) {
+                                reportError(e);
+                              } finally {
+                                setBusy("");
+                              }
+                            }}>
+                            <Send className="size-3" />提交审批
+                          </Button>
+                        )}
+                      </div>
                     )}
                     {r.approvalId && (
                       <Button variant="ghost" size="sm" asChild>
@@ -581,8 +603,8 @@ export default function CaseDetailPage() {
                     <Pause className="size-4" />
                   )}
                   {item.replyMode === "manual"
-                    ? "恢复自动回复"
-                    : "接管并暂停自动回复"}
+                    ? repliesOff ? "恢复辅助" : "恢复自动回复"
+                    : repliesOff ? "人工接管" : "接管并暂停自动回复"}
                 </Button>
                 <Button
                   variant="ghost"

@@ -27,6 +27,15 @@ function expectCleared(values, keys) {
     assert.ok(values[key] === "" || values[key] === undefined, `${key} retained its old value`);
 }
 
+test("owner route scope can be saved and cleared but wildcard routes have no scope", () => {
+  const route = { module: "auth", primaryId: "oncall", focusScope: " 登录与续期 " };
+  assert.equal(settingPayload("routing", route).focusScope, "登录与续期");
+  assert.equal(settingPayload("routing", { ...route, focusScope: "" }).focusScope, "");
+  const wildcard = { ...route, module: "*" };
+  assert.ok(!fieldKeys("routing", wildcard).has("focusScope"));
+  assert.ok(!("focusScope" in settingPayload("routing", wildcard)));
+});
+
 test("additional roles use named choices and preserve selected permissions in the payload", () => {
   const fields = settingFields("team", {});
   const roles = fields.find((field) => field.key === "roles");
@@ -372,6 +381,10 @@ test("GitHub channel polling, module filtering, and group push fields validate c
   assert.equal(filtered.notifyIssues, true);
   assert.equal(filtered.notifyChannelId, "feishu-ch-1");
 
+  const archived = { ...base, connectorId: "feishu-1", externalId: "oc_test", lastSyncedAt: "2026-12-01T00:00:00Z" };
+  assert.ok(!fieldKeys("channels", archived).has("pollIntervalMinutes"));
+  assert.equal(settingPayload("channels", archived, connectors).pollIntervalMinutes, undefined);
+  assert.equal(settingPayload("channels", archived, connectors).lastSyncedAt, undefined);
   const feishuKeys = fieldKeys("channels", { ...base, connectorId: "feishu-1" });
   for (const key of ["pollIntervalMinutes", "pollScope", "watchPaths", "watchLabels", "watchKeywords", "focusScope", "prAction", "notifyIssues", "notifyChannelId"]) {
     assert.ok(!feishuKeys.has(key), `${key} should be hidden for Feishu channels`);
@@ -552,4 +565,34 @@ test("channels can bind and clear an optional code repository for Q&A", () => {
   }, connectors);
   assert.ok(Object.hasOwn(cleared, "repositoryId"));
   assert.equal(cleared.repositoryId, "");
+});
+
+test("飞书群关闭 Bot 实时事件时保留渠道、同步和回复设置", () => {
+  assert.equal(settingsSections.channels.columns.find(c => c.key === "replyMode").label, "自动处理策略");
+  for (const connectorId of ["feishu-1", "lark-1", "github-1"]) {
+    const bot = connectorId !== "github-1";
+    const values = { connectorId, name: "Support", externalId: bot ? "oc_group" : "owner/repo", replyMode: bot ? "mentions" : "draft" };
+    const fields = settingFields("channels", values, connectors);
+    const toggle = bot ? "larkEventsEnabled" : "enabled";
+    assert.equal(fields.find(f => f.key === toggle).label, bot ? "启用 Bot 实时事件" : "启用");
+    const policy = v => settingFields("channels", v, connectors).find(f => f.key === "replyMode");
+    assert.equal(policy(values).label, "自动处理策略");
+    assert.ok(!policy(values).disabled);
+    assert.equal(fields.some(f => f.key === "larkCliEnabled"), false);
+    const paused = changeSettingValue("channels", { ...values, enabled: true }, toggle, false);
+    assert.equal(Boolean(policy(paused).disabled), bot);
+    const payload = settingPayload("channels", paused, connectors);
+    assert.equal(payload.replyMode, values.replyMode);
+    assert.equal(payload[toggle], false);
+    for (const key of [bot ? "enabled" : "larkEventsEnabled", "larkSyncIdentity", "larkReplyIdentity"]) {
+      assert.ok(!Object.hasOwn(payload, key));
+    }
+    const resumed = changeSettingValue("channels", paused, toggle, true);
+    assert.ok(!policy(resumed).disabled);
+    assert.equal(resumed.replyMode, values.replyMode);
+    if (bot) {
+      assert.ok(policy({ ...values, enabled: false }).disabled);
+      assert.ok(policy({ ...resumed, botRemoved: true }).disabled);
+    }
+  }
 });

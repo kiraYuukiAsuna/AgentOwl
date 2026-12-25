@@ -77,6 +77,8 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
       </div>
     );
   if (approval.subjectType === "reply") {
+    const argos = data.argos_evidence as { summary?: string; additionalData?: Record<string, unknown> } | undefined;
+    const diagnosis = argos?.summary ?? objectData(argos).summary;
     const codes = Array.isArray(data.code_evidence)
       ? data.code_evidence.map((item) => objectData(item as { additionalData?: Record<string, unknown> }))
       : [];
@@ -120,6 +122,7 @@ export function ApprovalEvidence({ approval }: { approval: Approval }) {
             label="引用图片"
             value={`${images.length} 张`}
           />
+          {typeof diagnosis === "string" && <Definition label="LogID 日志诊断" value={diagnosis} />}
         </div>
         {codes.length > 0 && (
           <div>

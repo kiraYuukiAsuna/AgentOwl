@@ -15,3 +15,5 @@ bin/
 draft_*_folder/
 Frontend/lib/api/.kiota-check.*
 deploy/.agentowl-restore-*
+lark-im-resources/
+.openidea/

@@ -7,10 +7,9 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
-	"strings"
 )
 
-var tables = map[string]string{"cases": "cases", "knowledge": "knowledge", "principals": "principals", "approvals": "approvals", "development-tasks": "dev_tasks", "audit-events": "audit_events", "external-operations": "external_operations", "replies": "replies", "artifacts": "artifacts", "jobs": "jobs"}
+var tables = map[string]string{"cases": "cases", "pull-requests": "pull_requests", "knowledge": "knowledge", "principals": "principals", "approvals": "approvals", "development-tasks": "dev_tasks", "audit-events": "audit_events", "external-operations": "external_operations", "replies": "replies", "artifacts": "artifacts", "jobs": "jobs"}
 var configKinds = map[string]bool{"connectors": true, "channels": true, "repositories": true, "policies": true, "owner-routes": true, "identity-bindings": true, "knowledge-sources": true, "runtime-machines": true}
 
 func param(args *[]any, v any) string {
@@ -55,6 +54,10 @@ func visible(resource string, a Actor, args *[]any) string {
 	switch resource {
 	case "cases":
 		return caseWhere("t", a, args)
+	case "pull-requests":
+		ch := param(args, a.ChannelIDs)
+		repos := param(args, a.RepositoryIDs)
+		return "(t.channel_id=ANY(" + ch + "::text[]) OR '*'=ANY(" + ch + "::text[]) OR t.repository_id=ANY(" + repos + "::text[]) OR '*'=ANY(" + repos + "::text[]))"
 	case "knowledge":
 		return knowledgeWhere("t", a, args)
 	case "development-tasks":
@@ -119,15 +122,20 @@ func (s *Service) List(ctx context.Context, a Actor, resource string, f url.Valu
 		return nil, NotFound
 	}
 	where += " AND " + visible(resource, a, &args)
-	for _, k := range []string{"status", "module", "channel_id", "assignee_id", "kind", "subject_id"} {
+	for _, k := range []string{"status", "state", "source", "module", "channel_id", "assignee_id", "kind", "subject_id"} {
 		v := f.Get(k)
 		if v == "" {
 			continue
 		}
+		if resource == "cases" && k == "source" && v == "feishu" {
+			where += " AND t.source IN ('feishu','lark')"
+			continue
+		}
 		p := param(&args, v)
-		where += " AND to_jsonb(t)->>" + "'" + k + "'=" + p
 		if configKinds[resource] {
-			where = strings.TrimSuffix(where, " AND to_jsonb(t)->>'"+k+"'="+p) + " AND t.data->>'" + k + "'=" + p
+			where += " AND t.data->>'" + k + "'=" + p
+		} else {
+			where += " AND to_jsonb(t)->>'" + k + "'=" + p
 		}
 	}
 	if resource == "jobs" && f.Get("ignored") != "" {
@@ -142,17 +150,19 @@ func (s *Service) List(ctx context.Context, a Actor, resource string, f url.Valu
 	}
 	if q := f.Get("q"); q != "" {
 		p := param(&args, "%"+q+"%")
-		var search string
 		if configKinds[resource] {
-			search = "t.name"
-		} else if resource == "cases" || resource == "knowledge" {
-			search = "t.title"
+			where += " AND t.name ILIKE " + p
+		} else if resource == "cases" {
+			where += " AND (t.title ILIKE " + p + " OR t.description ILIKE " + p + " OR t.summary ILIKE " + p + ")"
+		} else if resource == "pull-requests" {
+			where += " AND (t.title ILIKE " + p + " OR t.summary ILIKE " + p + " OR t.author ILIKE " + p + " OR ('#'||t.number::text) ILIKE " + p + ")"
+		} else if resource == "knowledge" {
+			where += " AND t.title ILIKE " + p
 		} else if resource == "principals" {
-			search = "t.name||' '||t.email"
+			where += " AND (t.name||' '||t.email) ILIKE " + p
 		} else {
-			search = "to_jsonb(t)->>'summary'"
+			where += " AND (to_jsonb(t)->>'summary') ILIKE " + p
 		}
-		where += " AND " + search + " ILIKE " + p
 	}
 	var total int
 	if e := s.DB.QueryRow(ctx, "SELECT count(*) FROM "+table+" t WHERE "+where, args...).Scan(&total); e != nil {
@@ -225,7 +235,7 @@ func (s *Service) Detail(ctx context.Context, a Actor, resource, id string) (Dat
 		}
 		m["events"], e = many(ctx, s.DB, "SELECT to_jsonb(ev) FROM case_events ev WHERE case_id=$1 ORDER BY created_at DESC LIMIT 100", id)
 		var tid string
-		_ = s.DB.QueryRow(ctx, "SELECT id FROM dev_tasks WHERE canonical_case_id=$1 AND status NOT IN ('cancelled','failed','completed') ORDER BY created_at DESC LIMIT 1", Str(m, "canonical_case_id")).Scan(&tid)
+		_ = s.DB.QueryRow(ctx, "SELECT id FROM dev_tasks WHERE canonical_case_id=$1 AND status NOT IN ('cancelled','failed') ORDER BY (status <> 'completed') DESC, created_at DESC LIMIT 1", Str(m, "canonical_case_id")).Scan(&tid)
 		m["development_task_id"] = tid
 	case "development-tasks":
 		m["steps"], e = many(ctx, s.DB, "SELECT to_jsonb(st) FROM task_steps st WHERE task_id=$1 ORDER BY revision,created_at", id)

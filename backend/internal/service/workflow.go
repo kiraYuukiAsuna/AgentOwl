@@ -638,12 +638,27 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		if Num(r, "version") != Num(action, "reply_version") || Num(c, "version") != Num(action, "case_version") {
 			return Conflict
 		}
+		if !executing && Str(c, "channel_id") != "" {
+			ch, _, err := s.config(ctx, q, Str(c, "channel_id"), "channels")
+			if err != nil {
+				return err
+			}
+			if larkReplyIdentity(ch) == "off" {
+				return errLarkReplyOff
+			}
+		}
 		if Str(c, "reply_mode") == "manual" && !Bool(action, "manual") {
 			return Fail(409, "human_takeover", "已由人工接管")
 		}
 		ev, e := s.evidence(ctx, q, c, Strings(r, "evidence_ids"))
 		if e != nil {
 			return e
+		}
+		if e = rejectLegacyLogEvidence(Object(r, "argos_ref")); e != nil {
+			return e
+		}
+		if Hash(JSON(Object(r, "argos_ref"))) != Hash(JSON(Object(action, "argos_evidence"))) {
+			return Conflict
 		}
 		if Hash(JSON(ev)) != Hash(JSON(action["evidence"])) {
 			return Fail(409, "stale_evidence", "引用知识已变化")
@@ -660,6 +675,9 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 	case "step":
 		st, e := one(ctx, q, "SELECT to_jsonb(st) FROM task_steps st WHERE id=$1", Str(ap, "subject_id"))
 		if e != nil {
+			return e
+		}
+		if e = rejectLegacyLogEvidence(Object(Object(st, "input"), "argos_refs")); e != nil {
 			return e
 		}
 		t, e := one(ctx, q, "SELECT to_jsonb(t) FROM dev_tasks t WHERE id=$1", Str(st, "task_id"))

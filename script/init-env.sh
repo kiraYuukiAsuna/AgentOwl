@@ -19,7 +19,7 @@ directory(data, 0o755)
 private = data / 'secrets'
 directory(private, 0o700)
 os.chmod(private, 0o700)
-for name in ('artifacts', 'workspaces', 'backups'):
+for name in ('artifacts', 'workspaces', 'backups', 'lark-bin', 'lark-profiles', 'bytedcli-profiles'):
     directory(data / name, 0o700)
 
 def write_once(path, text, mode):

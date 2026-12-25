@@ -14,6 +14,8 @@ import { CasesRequestBuilderNavigationMetadata, CasesRequestBuilderRequestsMetad
 // @ts-ignore
 import { ChannelsRequestBuilderNavigationMetadata, ChannelsRequestBuilderRequestsMetadata, type ChannelsRequestBuilder } from './channels/index.js';
 // @ts-ignore
+import { ChatsRequestBuilderNavigationMetadata, ChatsRequestBuilderRequestsMetadata, type ChatsRequestBuilder } from './chats/index.js';
+// @ts-ignore
 import { ConnectorsRequestBuilderNavigationMetadata, ConnectorsRequestBuilderRequestsMetadata, type ConnectorsRequestBuilder } from './connectors/index.js';
 // @ts-ignore
 import { DashboardRequestBuilderRequestsMetadata, type DashboardRequestBuilder } from './dashboard/index.js';
@@ -37,6 +39,8 @@ import { OwnerRoutesRequestBuilderNavigationMetadata, OwnerRoutesRequestBuilderR
 import { PoliciesRequestBuilderNavigationMetadata, PoliciesRequestBuilderRequestsMetadata, type PoliciesRequestBuilder } from './policies/index.js';
 // @ts-ignore
 import { PrincipalsRequestBuilderNavigationMetadata, PrincipalsRequestBuilderRequestsMetadata, type PrincipalsRequestBuilder } from './principals/index.js';
+// @ts-ignore
+import { PullRequestsRequestBuilderNavigationMetadata, PullRequestsRequestBuilderRequestsMetadata, type PullRequestsRequestBuilder } from './pullRequests/index.js';
 // @ts-ignore
 import { RepliesRequestBuilderNavigationMetadata, type RepliesRequestBuilder } from './replies/index.js';
 // @ts-ignore
@@ -80,6 +84,10 @@ export interface V1RequestBuilder extends BaseRequestBuilder<V1RequestBuilder> {
      * The channels property
      */
     get channels(): ChannelsRequestBuilder;
+    /**
+     * The chats property
+     */
+    get chats(): ChatsRequestBuilder;
     /**
      * The connectors property
      */
@@ -128,6 +136,10 @@ export interface V1RequestBuilder extends BaseRequestBuilder<V1RequestBuilder> {
      * The principals property
      */
     get principals(): PrincipalsRequestBuilder;
+    /**
+     * The pullRequests property
+     */
+    get pullRequests(): PullRequestsRequestBuilder;
     /**
      * The replies property
      */
@@ -184,6 +196,10 @@ export const V1RequestBuilderNavigationMetadata: Record<Exclude<keyof V1RequestB
         requestsMetadata: ChannelsRequestBuilderRequestsMetadata,
         navigationMetadata: ChannelsRequestBuilderNavigationMetadata,
     },
+    chats: {
+        requestsMetadata: ChatsRequestBuilderRequestsMetadata,
+        navigationMetadata: ChatsRequestBuilderNavigationMetadata,
+    },
     connectors: {
         requestsMetadata: ConnectorsRequestBuilderRequestsMetadata,
         navigationMetadata: ConnectorsRequestBuilderNavigationMetadata,
@@ -230,6 +246,10 @@ export const V1RequestBuilderNavigationMetadata: Record<Exclude<keyof V1RequestB
     principals: {
         requestsMetadata: PrincipalsRequestBuilderRequestsMetadata,
         navigationMetadata: PrincipalsRequestBuilderNavigationMetadata,
+    },
+    pullRequests: {
+        requestsMetadata: PullRequestsRequestBuilderRequestsMetadata,
+        navigationMetadata: PullRequestsRequestBuilderNavigationMetadata,
     },
     replies: {
         navigationMetadata: RepliesRequestBuilderNavigationMetadata,

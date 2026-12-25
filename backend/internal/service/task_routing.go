@@ -283,7 +283,8 @@ func (s *Service) evaluateTaskInputs(ctx context.Context, id string) error {
 	var result Data
 	assessmentErr := s.validateTaskMandate(ctx, s.DB, t)
 	if assessmentErr == nil {
-		result, assessmentErr = s.assessRuntime(ctx, "task-input:"+Str(evaluation, "id"), string(JSON(Data{"task_goal": Str(t, "goal"), "acceptance_criteria": Str(t, "acceptance_criteria"), "inputs": inputs})), inputAssessmentSchema)
+		facts := Data{"task_goal": Str(t, "goal"), "acceptance_criteria": Str(t, "acceptance_criteria"), "inputs": inputs}
+		result, assessmentErr = s.assessRuntime(ctx, "task-input:"+Str(evaluation, "id"), string(JSON(facts)), inputAssessmentSchema)
 	}
 
 	return s.transaction(ctx, func(tx pgx.Tx) error {

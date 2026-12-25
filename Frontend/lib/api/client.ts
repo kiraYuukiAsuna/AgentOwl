@@ -11,9 +11,12 @@ import {
 } from "./generated/agentOwlClient";
 import type {
   Action,
+  WorkspaceCLIAction,
   AuthSettingsUpdate,
   CaseEscaped,
   Channel,
+  ChannelSyncRequest,
+  LarkReplyRequest,
   Confirmation,
   Connector,
   Decision,
@@ -29,6 +32,7 @@ import type {
   Policy,
   Relation,
   ReplyRequest,
+  ReplySubmitRequest,
   Repository,
   RuntimeMachine,
   TaskInputAction_action,
@@ -38,6 +42,7 @@ import type {
 } from "./generated/models";
 import type { JobsRequestBuilderGetQueryParameters as JobsQuery } from "./generated/api/v1/jobs";
 import type { CasesRequestBuilderGetQueryParameters as ListQuery } from "./generated/api/v1/cases";
+import type { PullRequestsRequestBuilderGetQueryParameters as PullRequestsQuery } from "./generated/api/v1/pullRequests";
 import type { SettingsResource } from "@/lib/settings";
 
 export class ApiError extends Error {
@@ -160,8 +165,17 @@ export const api = {
     resource().me.identities.byId(id).delete({ expectedVersion }),
   dashboard: () => resource().dashboard.get(),
   cases: (q?: ListQuery) => resource().cases.get(query(q)),
+  pullRequests: (q?: PullRequestsQuery) =>
+    resource().pullRequests.get({ queryParameters: q ?? {} }),
+  pullRequest: (id: string) => resource().pullRequests.byId(id).get(),
+  summarizePullRequest: (id: string) =>
+    resource().pullRequests.byId(id).summarize.post(),
   case: (id: string) => resource().cases.byId(id).get(),
   caseChat: (id: string) => resource().cases.byId(id).chat.get(),
+  chats: (cursor: string) => resource().chats.get({ queryParameters: { cursor } }),
+  startChat: (question: string) => resource().chats.post({ question }),
+  chatTurns: (id: string) => resource().chats.byId(id).turns.get(),
+  askChat: (id: string, question: string) => resource().chats.byId(id).turns.post({ question }),
   askCase: (id: string, question: string) =>
     resource().cases.byId(id).chat.post({ question }),
   createCase: (body: CaseEscaped) => resource().cases.post(body),
@@ -182,7 +196,7 @@ export const api = {
     resource().cases.byId(id).relations.post(body),
   reply: (id: string, body: ReplyRequest) =>
     resource().cases.byId(id).replyDrafts.post(body),
-  submitReply: (id: string, body: VersionRequest) =>
+  submitReply: (id: string, body: ReplySubmitRequest) =>
     resource().replies.byId(id).submit.post(body),
   confirmDevelopment: (id: string, body: Confirmation) =>
     resource().cases.byId(id).developmentConfirmations.post(body),
@@ -251,6 +265,7 @@ export const api = {
     resource().knowledge.byId(id).withdraw.post(body),
   principals: (q?: ListQuery) => resource().principals.get(query(q)),
   connectors: (q?: ListQuery) => resource().connectors.get(query(q)),
+  channel: (id: string) => resource().channels.byId(id).get(),
   channels: (q?: ListQuery) => resource().channels.get(query(q)),
   repositories: (q?: ListQuery) => resource().repositories.get(query(q)),
   runtimeMachines: (q?: ListQuery) => resource().runtimeMachines.get(query(q)),
@@ -364,6 +379,20 @@ export const api = {
         return resource().knowledgeSources.byId(id).delete(body);
     }
   },
+  larkCli: () => resource().settings.larkCli.get(),
+  workspaceCLI: () => resource().settings.bytedcli.get(),
+  manageWorkspaceCLI: (body: WorkspaceCLIAction) => resource().settings.bytedcli.post(body),
+  manageLarkCli: (action: "check" | "update", targetVersion?: string) =>
+    resource().settings.larkCli.post({ action, targetVersion }),
+  larkCollector: (id: string) => resource().connectors.byId(id).collector.get(),
+  changeLarkCollector: (id: string, expectedVersion: number, action: "authorize" | "disconnect" | "authorize_reply" | "disconnect_reply") =>
+    resource().connectors.byId(id).collector.post({ expectedVersion, action }),
+  larkMessages: (id: string, q: string) =>
+    resource().channels.byId(id).larkMessages.get({ queryParameters: { q } }),
+  replyLarkMessage: (id: string, body: LarkReplyRequest) =>
+    resource().channels.byId(id).larkMessages.post(body),
+  syncLarkChannel: (id: string, body: ChannelSyncRequest) =>
+    resource().channels.byId(id).sync.post(body),
   settingAction(
     name: SettingsResource,
     id: string,

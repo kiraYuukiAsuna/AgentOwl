@@ -4,6 +4,8 @@
 // @ts-ignore
 import { createChannelFromDiscriminatorValue, createDeleteResultFromDiscriminatorValue, createProblemFromDiscriminatorValue, serializeChannel, serializeDeleteResult, serializeVersionRequest, type Channel, type DeleteResult, type Problem, type VersionRequest } from '../../../../models/index.js';
 // @ts-ignore
+import { LarkMessagesRequestBuilderRequestsMetadata, type LarkMessagesRequestBuilder } from './larkMessages/index.js';
+// @ts-ignore
 import { SyncRequestBuilderRequestsMetadata, type SyncRequestBuilder } from './sync/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
@@ -12,6 +14,10 @@ import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type 
  * Builds and executes requests for operations under /api/v1/channels/{id}
  */
 export interface ChannelsItemRequestBuilder extends BaseRequestBuilder<ChannelsItemRequestBuilder> {
+    /**
+     * The larkMessages property
+     */
+    get larkMessages(): LarkMessagesRequestBuilder;
     /**
      * The sync property
      */
@@ -62,6 +68,9 @@ export const ChannelsItemRequestBuilderUriTemplate = "{+baseurl}/api/v1/channels
  * Metadata for all the navigation properties in the request builder.
  */
 export const ChannelsItemRequestBuilderNavigationMetadata: Record<Exclude<keyof ChannelsItemRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    larkMessages: {
+        requestsMetadata: LarkMessagesRequestBuilderRequestsMetadata,
+    },
     sync: {
         requestsMetadata: SyncRequestBuilderRequestsMetadata,
     },
