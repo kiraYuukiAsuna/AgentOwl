@@ -31,13 +31,14 @@ func (s *Service) agentRepository(ctx context.Context, caseData Data, repository
 	return &supportCodeRepo{repo: repo, client: client, knownSecrets: secrets}, nil
 }
 
-func (s *Service) agentCompletion(ctx context.Context, request integration.ChatRequest, repo *supportCodeRepo, complete func(context.Context, integration.ChatRequest) (integration.ChatResponse, error)) (integration.ChatResponse, error) {
-	session := s.agentSession(repo)
+func (s *Service) agentCompletion(ctx context.Context, request integration.ChatRequest, repo *supportCodeRepo, actor *Actor, complete func(context.Context, integration.ChatRequest) (integration.ChatResponse, error)) (integration.ChatResponse, error) {
+	session := s.agentSession(repo, actor)
 	return session.complete(ctx, request, complete)
 }
 
-func (s *Service) agentSession(repo *supportCodeRepo) *supportCodeSession {
-	return &supportCodeSession{skills: s.Skills, codeRepo: repo, blobCache: map[string][]byte{}, readFiles: map[string]integration.GitTreeEntry{}, readPRs: map[int]integration.GitHubPullRequest{}}
+// A non-nil actor enables the run_cli tool for the chat; background agents pass nil.
+func (s *Service) agentSession(repo *supportCodeRepo, actor *Actor) *supportCodeSession {
+	return &supportCodeSession{skills: s.Skills, codeRepo: repo, cliActor: actor, cliRun: s.runChatCLI, blobCache: map[string][]byte{}, readFiles: map[string]integration.GitTreeEntry{}, readPRs: map[int]integration.GitHubPullRequest{}}
 }
 
 func (session *supportCodeSession) complete(ctx context.Context, request integration.ChatRequest, complete func(context.Context, integration.ChatRequest) (integration.ChatResponse, error)) (integration.ChatResponse, error) {
@@ -81,7 +82,7 @@ func (s *Service) budgetedAgent(model *integration.ModelClient, limit int64, cas
 		if err != nil {
 			return integration.ChatResponse{}, err
 		}
-		return s.agentCompletion(ctx, request, repo, limitedCompletion(model, limit))
+		return s.agentCompletion(ctx, request, repo, nil, limitedCompletion(model, limit))
 	})
 }
 

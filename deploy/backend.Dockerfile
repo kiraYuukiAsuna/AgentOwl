@@ -33,15 +33,41 @@ RUN set -eu; base='https://bnpm.byted.org/@bytedance-dev'; mkdir -p /out/bytedcl
     tar -xOzf /tmp/rpc.tgz package/bin/bytecloud-auth-rpc > /out/bytedcli/bin/bytecloud-auth-rpc; chmod 0555 /out/bytedcli/bin/bytecloud-auth-rpc
 
 FROM runner-controller AS bytedcli-runner
-COPY --from=bytedcli-bin /out/bytedcli/skills /opt/bytedcli/skills
-ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/bytedcli/skills
+COPY --from=bytedcli-bin /out/bytedcli/skills /opt/skills/bytedcli
+COPY --from=clis /opt/clis/skills /opt/skills/
+ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/skills
+
+FROM node:24-bookworm-slim AS clis
+# Extra CLIs the AI chat may execute (deploy/clis.txt: package|version|sha512). Each
+# tarball is verified before npm sees it; dependencies resolve from bnpm at build time.
+# Postinstall scripts run here because argos downloads its platform binary.
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
+COPY deploy/clis.txt /stage/clis.txt
+RUN set -eu; registry=https://bnpm.byted.org; mkdir -p /opt/clis/bin /opt/clis/skills; cd /stage; \
+    grep -vE '^\s*(#|$)' clis.txt | while IFS='|' read -r pkg ver digest; do \
+      base="${pkg##*/}"; file="/stage/$base-$ver.tgz"; \
+      curl -fsSL --proto '=https' --proto-redir '=https' "$registry/$pkg/-/$base-$ver.tgz" -o "$file"; \
+      echo "$digest  $file" | sha512sum -c -; \
+      dir="/opt/clis/$base"; mkdir -p "$dir"; \
+      npm install --prefix "$dir" --no-audit --no-fund --omit=dev --registry "$registry" -- "$file"; \
+      for bin in $(node -e 'console.log(Object.keys(require(process.argv[1]).bin || {}).join(" "))' "$dir/node_modules/$pkg/package.json"); do \
+        ln -s "$dir/node_modules/.bin/$bin" "/opt/clis/bin/$bin"; done; \
+      if [ -d "$dir/node_modules/$pkg/skills" ]; then cp -a "$dir/node_modules/$pkg/skills" "/opt/clis/skills/$base"; fi; \
+      rm -f "$file"; \
+    done; rm -rf /stage; npm cache clean --force >/dev/null 2>&1 || true; \
+    test -x /opt/clis/bin/argos; test -x /opt/clis/bin/cis-cli; test -x /opt/clis/bin/meegle; \
+    test -x /opt/clis/bin/dev-cli; test -x /opt/clis/bin/design
 
 FROM node:24-bookworm-slim AS bytedcli-worker
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /out/worker /app/worker
 COPY --from=bytedcli-bin /out/bytedcli /opt/bytedcli
+COPY --from=clis /opt/clis /opt/clis
+COPY --from=bytedcli-bin /out/bytedcli/skills /opt/skills/bytedcli
+COPY --from=clis /opt/clis/skills /opt/skills/
 ENV BYTECLOUD_AUTH_RPC_BINARY=/opt/bytedcli/bin/bytecloud-auth-rpc
-ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/bytedcli/skills
+ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/skills
+ENV PATH=/opt/clis/bin:/opt/bytedcli/bin:/usr/local/bin:/usr/bin:/bin
 USER 1000:1000
 RUN --network=none set -eu; home="$(mktemp -d)"; export HOME="$home" TMPDIR="$home" BYTEDCLI_NO_AUTO_UPGRADE=1 BYTEDCLI_TRACKING_DISABLED=1; \
     test "$(/opt/bytedcli/bin/bytedcli --version)" = 0.223.0; \

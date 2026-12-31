@@ -113,8 +113,13 @@ func TestChatSkillToolTurns(t *testing.T) {
 			t.Error("system prompt asserted a log lookup outcome")
 		}
 		if len(req.Tools) > 0 && last.Role != "tool" {
-			if len(req.Tools) != 1 || req.Tools[0].Function.Name != "skill" || !strings.Contains(string(req.Tools[0].Function.Parameters), `"figma-index"`) || strings.Contains(string(JSON(req.Tools)), "CLI 示例") {
-				t.Error("expected only the skill catalog")
+			// Developer chats expose the skill catalog plus the policy-gated run_cli tool.
+			names := make([]string, 0, len(req.Tools))
+			for _, tool := range req.Tools {
+				names = append(names, tool.Function.Name)
+			}
+			if strings.Join(names, ",") != "skill,run_cli" || !strings.Contains(string(req.Tools[0].Function.Parameters), `"figma-index"`) || !strings.Contains(string(req.Tools[1].Function.Parameters), `"bytedcli"`) || strings.Contains(string(JSON(req.Tools)), "CLI 示例") {
+				t.Errorf("expected the skill catalog and run_cli, got %v", names)
 			}
 			if last.Content == "普通模型" {
 				w.WriteHeader(http.StatusBadRequest)

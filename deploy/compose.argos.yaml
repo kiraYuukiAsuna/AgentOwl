@@ -10,4 +10,4 @@ services:
     volumes:
       - ./data/bytedcli-profiles:/data/bytedcli-profiles
     environment:
-      PATH: /opt/bytedcli/bin:/usr/local/bin:/data/lark-bin
+      PATH: /opt/clis/bin:/opt/bytedcli/bin:/usr/local/bin:/usr/bin:/bin:/data/lark-bin

@@ -48,6 +48,7 @@ import { ConnectionCapabilities } from "@/components/connection-capabilities";
 import { AuthSettingsPanel, ExecutionSettingsPanel, ModelSettingsPanel } from "@/components/runtime-settings";
 import { LarkCollectorPanel } from "@/components/lark-collector";
 import { WorkspaceCLI } from "@/components/workspace-cli";
+import { CliRuntime } from "@/components/cli-runtime";
 import type { Connector } from "@/lib/api/generated/models";
 
 type RecordValue = Record<string, unknown>;
@@ -123,7 +124,7 @@ export default function SettingsPage() {
       {section === "lark-cli" ? (
         !me ? <Loading /> : admin ? <LarkCollectorPanel /> : <Empty title="仅管理员可以管理 lark-cli" />
       ) : section === "argos" ? (
-        !me ? <Loading /> : me.id && admin ? <WorkspaceCLI userId={me.id} /> : <Empty title="仅管理员可管理工作区 bytedcli" />
+        !me ? <Loading /> : me.id && admin ? <div className="space-y-4"><WorkspaceCLI userId={me.id} /><CliRuntime /></div> : <Empty title="仅管理员可管理工作区 bytedcli" />
       ) : <SettingsSection key={section} section={section} />}
     </>
   );

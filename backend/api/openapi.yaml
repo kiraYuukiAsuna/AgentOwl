@@ -7273,6 +7273,9 @@
       "get":{"operationId":"getWorkspaceCLI","tags":["settings"],"responses":{"200":{"description":"Admin only; authorization link only for initiator","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WorkspaceCLI"}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}},
       "post":{"operationId":"manageWorkspaceCLI","tags":["settings"],"parameters":[{"name":"Idempotency-Key","in":"header","schema":{"type":"string"}},{"name":"X-CSRF-Token","in":"header","schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/WorkspaceCLIAction"}}}},"responses":{"202":{"description":"Accepted","content":{"application/json":{"schema":{"$ref":"#/components/schemas/WorkspaceCLI"}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}}
     },
+    "/api/v1/settings/clis": {
+      "get":{"operationId":"getCliRuntime","tags":["settings"],"responses":{"200":{"description":"Admin only; CLIs the AI chat may execute, with install and auth status","content":{"application/json":{"schema":{"$ref":"#/components/schemas/CliRuntime"}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}}
+    },
     "/api/v1/settings/lark-cli": {
       "get": {
         "operationId": "getLarkCli",
@@ -11557,6 +11560,12 @@
           }
         },
         "additionalProperties": false
+      },
+      "CliRuntime": {
+        "type":"object","additionalProperties":false,"properties":{"policy_mode":{"type":"string","enum":["auto","manual","deny"]},"policy_id":{"type":"string"},"skills_dir":{"type":"string"},"items":{"type":"array","items":{"$ref":"#/components/schemas/CliRuntimeItem"}}}
+      },
+      "CliRuntimeItem": {
+        "type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"bin":{"type":"string"},"version":{"type":"string"},"auth":{"type":"string"},"summary":{"type":"string"},"installed":{"type":"boolean"},"executable":{"type":"boolean"},"status":{"type":"string"},"detail":{"type":"string"}}
       },
       "WorkspaceCLI": {
         "type":"object","additionalProperties":false,"properties":{"version":{"type":"integer","format":"int64"},"status":{"type":"string"},"account":{"type":"string"},"detail":{"type":"string"},"verification_url":{"type":"string"}}

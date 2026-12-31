@@ -56,14 +56,16 @@ func LoadSkills(ctx context.Context, source fs.FS) (*SkillLibrary, error) {
 		}
 		backend, err := skill.NewBackendFromFilesystem(ctx, &skill.BackendFromFilesystemConfig{Backend: cache, BaseDir: path.Dir("/" + dir)})
 		if err != nil {
-			return err
+			// Third-party CLIs ship their own SKILL.md; skip any that the loader cannot
+			// parse instead of taking every skill (and the Worker) down with it.
+			return nil
 		}
 		entries, err := backend.List(ctx)
 		if err != nil {
-			return fmt.Errorf("%s: %w", filename, err)
+			return nil
 		}
 		if len(entries) != 1 || entries[0].Name == "" || entries[0].Description == "" {
-			return fmt.Errorf("invalid packaged skill metadata in %s", filename)
+			return nil
 		}
 		name := entries[0].Name
 		dirs[dir] = packagedChatSkill{name: name, backend: backend}

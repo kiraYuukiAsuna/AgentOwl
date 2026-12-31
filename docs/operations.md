@@ -173,11 +173,15 @@ python3 script/lark_sync.py --chat-id oc_xxx
 
 **团队登录**：管理员在「设置 → bytedcli」点「登录 ByteCloud」，打开官方授权页即可，无需预先查询或填写用户名。Worker 自动检查授权并从 `auth userinfo` 取得实际账号；发起管理员核对页面显示的是获准共享的团队账号后，点「确认共享」。确认前、超时或断开后均不可调用。仅需登录一次，凭据只存于 Worker 的 `deploy/data/bytedcli-profiles/`（Worker UID，权限 `0700`）；不要挂到 Runner、Web 或 API，备份按凭据处理。断开只清除本机授权，不注销其他设备上的会话。
 
-**LogID**：独立 AI 对话收到单个 LogID 时，将最多 5 个可见的关联问题作为上下文，仍交给同一 Agent 回答。关联问题不是实时日志。当前工具目录没有 bytedcli 命令执行器。
+**LogID**：独立 AI 对话收到单个 LogID 时，将最多 5 个可见的关联问题作为上下文，仍交给同一 Agent 回答。关联问题不是实时日志。
+
+**会话执行 CLI**：使用 bytedcli Compose 覆盖时，Worker 镜像还会按 `deploy/clis.txt`（包名、精确版本、tarball 的 sha512）安装 `dev-cli`、`design`、`argos`、`cis-cli`、`meegle`、`mediakit-cli` 等 CLI 到 `/opt/clis`，并把它们自带的 `SKILL.md` 与 bytedcli 的一起放入 Skills 目录供 `skill` 工具读取。开发者对话中的 Agent 可通过 `run_cli` 工具在 Worker 内以团队账号执行**只读**命令：`bytedcli`、`dev-cli`（无本地凭据时回退到团队账号）、`design`（委托 bytedcli 登录态）和 `argos`（注入团队账号的 ByteCloud JWT）可直接使用；`cis-cli`、`meegle`、`mediakit-cli` 需要各自的设备码登录或 API Key，暂只在「设置 → bytedcli」的「会话可执行的 CLI」面板中展示状态，不开放执行。含创建、删除、部署、登录等写入动词或 `--yes`、`--as` 等跳过确认/切换身份参数的命令一律拒绝，单次执行 30 秒超时、输出截断并脱敏，每次调用写入审计事件 `chat_cli_run`。
+
+该工具受审批策略「会话执行 CLI」（`chat_cli`）控制：自动批准才允许执行，人工审批或禁止执行时工具直接拒绝并提示联系管理员；未配置规则时按默认的人工审批处理，即不可执行。管理员可在「设置 → 审批策略」新建该类型规则。
 
 飞书、GitHub、工单、回复和开发任务不再按 LogID 自动查日志。历史记录和已保存的密钥密文不删除；应用不再读取旧日志配置，诊断缓存到期清理。依赖旧日志证据的待执行回复和步骤须重新生成。
 
-**部署**：Worker 使用 `@bytedance-dev/bytedcli@0.223.0`；Runner 的覆盖镜像仅复制同一套 Skill 文档，不复制 CLI 和团队凭据。升级使用原 Compose 项目及 `--env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml`；启用了 Runner 的环境也需按既有流程更新 `runner-controller`，否则运行中的旧镜像不会获得新工具目录。
+**部署**：Worker 使用 `@bytedance-dev/bytedcli@0.223.0` 及 `deploy/clis.txt` 中固定的其他 CLI（构建时需要访问 bnpm.byted.org；`argos` 的二进制来自 cdn-tos.bytedance.net，`mediakit-cli` 的二进制来自 GitHub Releases，网络不通时请先从 `clis.txt` 移除该行）；Runner 的覆盖镜像仅复制同一套 Skill 文档，不复制 CLI 和团队凭据。升级使用 `make up-argos`（即 `--env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml`）；启用了 Runner 的环境也需一并更新 `runner-controller`，否则运行中的旧镜像不会获得新工具目录。升级 CLI 版本时同时更新 `deploy/clis.txt` 中的版本与摘要，以及 `backend/internal/service/cli_runtime.go` 中的版本登记。
 
 ## 5. 模型与任务执行
 

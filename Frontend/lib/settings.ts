@@ -106,7 +106,7 @@ function policyFieldVisible(key: string, values: SettingValues) {
   if (key === "repositoryIds") return development;
   if (key === "allowedPaths") return (development && mode === "auto") || (kind === "create_task" && mode !== "deny");
   if (key === "requireTests") return false;
-  if (["maxFiles", "maxTokens", "maxSeconds"].includes(key)) return mode === "auto" && !["knowledge_publish", "create_task"].includes(kind);
+  if (["maxFiles", "maxTokens", "maxSeconds"].includes(key)) return mode === "auto" && !["knowledge_publish", "create_task", "chat_cli"].includes(kind);
   return true;
 }
 
@@ -473,6 +473,7 @@ export const settingsSections: Record<string, SettingSection> = {
           { value: "test", label: "运行测试" },
           { value: "review", label: "代码审查" },
           { value: "publish_pr", label: "提交 PR" },
+          { value: "chat_cli", label: "会话执行 CLI" },
         ],
         default: "reply_send",
       },

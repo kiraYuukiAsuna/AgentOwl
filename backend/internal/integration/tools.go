@@ -5,6 +5,7 @@ import "encoding/json"
 type AgentResources struct {
 	Skills                                                 *SkillLibrary
 	Files, PullRequests, TaskContext, TaskInputs, Editable bool
+	CLIs                                                   []string
 }
 
 func (resources AgentResources) Tools() []ToolDefinition {
@@ -14,6 +15,11 @@ func (resources AgentResources) Tools() []ToolDefinition {
 	}
 	if resources.Skills != nil {
 		tools = append(tools, resources.Skills.Definition)
+	}
+	if len(resources.CLIs) > 0 {
+		names, _ := json.Marshal(resources.CLIs)
+		add("run_cli", "Run one read-only command of an installed CLI inside the Worker using the shared team account. Only query subcommands are allowed; mutating verbs and confirmation-bypass flags are refused. Prefer reading the relevant skill first. Output may be truncated.",
+			`{"type":"object","properties":{"cli":{"type":"string","enum":`+string(names)+`},"args":{"type":"array","items":{"type":"string","minLength":1,"maxLength":200},"minItems":1,"maxItems":12}},"required":["cli","args"],"additionalProperties":false}`)
 	}
 	if resources.Files {
 		add("list_files", "List repository paths under a relative prefix (empty for root).", `{"type":"object","properties":{"prefix":{"type":"string","maxLength":1024}},"required":["prefix"],"additionalProperties":false}`)

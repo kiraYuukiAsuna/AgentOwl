@@ -756,6 +756,63 @@ export interface ChatSessionList extends AdditionalDataHolder, Parsable {
      */
     nextCursor?: string | null;
 }
+export interface CliRuntime extends Parsable {
+    /**
+     * The items property
+     */
+    items?: CliRuntimeItem[] | null;
+    /**
+     * The policy_id property
+     */
+    policyId?: string | null;
+    /**
+     * The policy_mode property
+     */
+    policyMode?: CliRuntime_policy_mode | null;
+    /**
+     * The skills_dir property
+     */
+    skillsDir?: string | null;
+}
+export type CliRuntime_policy_mode = (typeof CliRuntime_policy_modeObject)[keyof typeof CliRuntime_policy_modeObject];
+export interface CliRuntimeItem extends Parsable {
+    /**
+     * The auth property
+     */
+    auth?: string | null;
+    /**
+     * The bin property
+     */
+    bin?: string | null;
+    /**
+     * The detail property
+     */
+    detail?: string | null;
+    /**
+     * The executable property
+     */
+    executable?: boolean | null;
+    /**
+     * The installed property
+     */
+    installed?: boolean | null;
+    /**
+     * The name property
+     */
+    name?: string | null;
+    /**
+     * The status property
+     */
+    status?: string | null;
+    /**
+     * The summary property
+     */
+    summary?: string | null;
+    /**
+     * The version property
+     */
+    version?: string | null;
+}
 export interface CollectorAction extends Parsable {
     /**
      * The action property
@@ -1382,6 +1439,24 @@ export function createChatSessionFromDiscriminatorValue(parseNode: ParseNode | u
 // @ts-ignore
 export function createChatSessionListFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
     return deserializeIntoChatSessionList;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CliRuntime}
+ */
+// @ts-ignore
+export function createCliRuntimeFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCliRuntime;
+}
+/**
+ * Creates a new instance of the appropriate class based on discriminator value
+ * @param parseNode The parse node to use to read the discriminator value and create the object
+ * @returns {CliRuntimeItem}
+ */
+// @ts-ignore
+export function createCliRuntimeItemFromDiscriminatorValue(parseNode: ParseNode | undefined) : ((instance?: Parsable) => Record<string, (node: ParseNode) => void>) {
+    return deserializeIntoCliRuntimeItem;
 }
 /**
  * Creates a new instance of the appropriate class based on discriminator value
@@ -2917,6 +2992,39 @@ export function deserializeIntoChatSessionList(chatSessionList: Partial<ChatSess
     return {
         "items": n => { chatSessionList.items = n.getCollectionOfObjectValues<ChatSession>(createChatSessionFromDiscriminatorValue); },
         "next_cursor": n => { chatSessionList.nextCursor = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CliRuntime The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCliRuntime(cliRuntime: Partial<CliRuntime> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "items": n => { cliRuntime.items = n.getCollectionOfObjectValues<CliRuntimeItem>(createCliRuntimeItemFromDiscriminatorValue); },
+        "policy_id": n => { cliRuntime.policyId = n.getStringValue(); },
+        "policy_mode": n => { cliRuntime.policyMode = n.getEnumValue<CliRuntime_policy_mode>(CliRuntime_policy_modeObject); },
+        "skills_dir": n => { cliRuntime.skillsDir = n.getStringValue(); },
+    }
+}
+/**
+ * The deserialization information for the current model
+ * @param CliRuntimeItem The instance to deserialize into.
+ * @returns {Record<string, (node: ParseNode) => void>}
+ */
+// @ts-ignore
+export function deserializeIntoCliRuntimeItem(cliRuntimeItem: Partial<CliRuntimeItem> | undefined = {}) : Record<string, (node: ParseNode) => void> {
+    return {
+        "auth": n => { cliRuntimeItem.auth = n.getStringValue(); },
+        "bin": n => { cliRuntimeItem.bin = n.getStringValue(); },
+        "detail": n => { cliRuntimeItem.detail = n.getStringValue(); },
+        "executable": n => { cliRuntimeItem.executable = n.getBooleanValue(); },
+        "installed": n => { cliRuntimeItem.installed = n.getBooleanValue(); },
+        "name": n => { cliRuntimeItem.name = n.getStringValue(); },
+        "status": n => { cliRuntimeItem.status = n.getStringValue(); },
+        "summary": n => { cliRuntimeItem.summary = n.getStringValue(); },
+        "version": n => { cliRuntimeItem.version = n.getStringValue(); },
     }
 }
 /**
@@ -6999,6 +7107,39 @@ export function serializeChatSessionList(writer: SerializationWriter, chatSessio
 }
 /**
  * Serializes information the current object
+ * @param CliRuntime The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCliRuntime(writer: SerializationWriter, cliRuntime: Partial<CliRuntime> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!cliRuntime || isSerializingDerivedType) { return; }
+    writer.writeCollectionOfObjectValues<CliRuntimeItem>("items", cliRuntime.items, serializeCliRuntimeItem);
+    writer.writeStringValue("policy_id", cliRuntime.policyId);
+    writer.writeEnumValue<CliRuntime_policy_mode>("policy_mode", cliRuntime.policyMode);
+    writer.writeStringValue("skills_dir", cliRuntime.skillsDir);
+}
+/**
+ * Serializes information the current object
+ * @param CliRuntimeItem The instance to serialize from.
+ * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
+ * @param writer Serialization writer to use to serialize this model
+ */
+// @ts-ignore
+export function serializeCliRuntimeItem(writer: SerializationWriter, cliRuntimeItem: Partial<CliRuntimeItem> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
+    if (!cliRuntimeItem || isSerializingDerivedType) { return; }
+    writer.writeStringValue("auth", cliRuntimeItem.auth);
+    writer.writeStringValue("bin", cliRuntimeItem.bin);
+    writer.writeStringValue("detail", cliRuntimeItem.detail);
+    writer.writeBooleanValue("executable", cliRuntimeItem.executable);
+    writer.writeBooleanValue("installed", cliRuntimeItem.installed);
+    writer.writeStringValue("name", cliRuntimeItem.name);
+    writer.writeStringValue("status", cliRuntimeItem.status);
+    writer.writeStringValue("summary", cliRuntimeItem.summary);
+    writer.writeStringValue("version", cliRuntimeItem.version);
+}
+/**
+ * Serializes information the current object
  * @param CollectorAction The instance to serialize from.
  * @param isSerializingDerivedType A boolean indicating whether the serialization is for a derived type.
  * @param writer Serialization writer to use to serialize this model
@@ -9791,6 +9932,11 @@ export const Channel_pr_actionObject = {
     CaseEscaped: "case",
     Notify_summary: "notify_summary",
     Both: "both",
+} as const;
+export const CliRuntime_policy_modeObject = {
+    Auto: "auto",
+    Manual: "manual",
+    Deny: "deny",
 } as const;
 export const Confirmation_followup_modeObject = {
     Manual: "manual",

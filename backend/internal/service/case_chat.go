@@ -151,7 +151,7 @@ func (s *Service) generateCaseChat(ctx context.Context, turn Data) (string, erro
 	if err != nil {
 		return "", err
 	}
-	resp, err := s.agentCompletion(ctx, request, repo, func(ctx context.Context, request integration.ChatRequest) (integration.ChatResponse, error) {
+	resp, err := s.agentCompletion(ctx, request, repo, &a, func(ctx context.Context, request integration.ChatRequest) (integration.ChatResponse, error) {
 		reservation, err := s.ReserveBudget(ctx, "case_chat:"+fallback(caseID, chatID), int64(len(JSON(request))+request.MaxTokens))
 		if err != nil {
 			return integration.ChatResponse{}, err

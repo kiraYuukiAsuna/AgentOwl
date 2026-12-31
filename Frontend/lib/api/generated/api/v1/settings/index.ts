@@ -6,6 +6,8 @@ import { AuthRequestBuilderRequestsMetadata, type AuthRequestBuilder } from './a
 // @ts-ignore
 import { BytedcliRequestBuilderRequestsMetadata, type BytedcliRequestBuilder } from './bytedcli/index.js';
 // @ts-ignore
+import { ClisRequestBuilderRequestsMetadata, type ClisRequestBuilder } from './clis/index.js';
+// @ts-ignore
 import { ExecutionRequestBuilderRequestsMetadata, type ExecutionRequestBuilder } from './execution/index.js';
 // @ts-ignore
 import { LarkCliRequestBuilderRequestsMetadata, type LarkCliRequestBuilder } from './larkCli/index.js';
@@ -26,6 +28,10 @@ export interface SettingsRequestBuilder extends BaseRequestBuilder<SettingsReque
      * The bytedcli property
      */
     get bytedcli(): BytedcliRequestBuilder;
+    /**
+     * The clis property
+     */
+    get clis(): ClisRequestBuilder;
     /**
      * The execution property
      */
@@ -52,6 +58,9 @@ export const SettingsRequestBuilderNavigationMetadata: Record<Exclude<keyof Sett
     },
     bytedcli: {
         requestsMetadata: BytedcliRequestBuilderRequestsMetadata,
+    },
+    clis: {
+        requestsMetadata: ClisRequestBuilderRequestsMetadata,
     },
     execution: {
         requestsMetadata: ExecutionRequestBuilderRequestsMetadata,

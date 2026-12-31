@@ -431,7 +431,7 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		}
 		old["url"] = "https://github.com/" + Str(old, "owner") + "/" + Str(old, "repo")
 	case "policies":
-		if !contains([]string{"create_task", "reply_send", "knowledge_publish", "plan", "edit", "test", "review", "publish_pr"}, Str(old, "kind")) {
+		if !contains([]string{"create_task", "reply_send", "knowledge_publish", "plan", "edit", "test", "review", "publish_pr", "chat_cli"}, Str(old, "kind")) {
 			return nil, Fail(422, "validation", "不支持的策略动作")
 		}
 		if !contains([]string{"deny", "manual", "auto"}, Str(old, "mode")) {
@@ -474,7 +474,7 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 		if !contains([]string{"review", "publish_pr"}, kind) {
 			old["require_tests"] = false
 		}
-		if kind != "create_task" && Str(old, "mode") == "auto" && (Num(old, "max_tokens") < 1 || Num(old, "max_seconds") < 1 || Num(old, "max_files") < 1) {
+		if !contains([]string{"create_task", "chat_cli"}, kind) && Str(old, "mode") == "auto" && (Num(old, "max_tokens") < 1 || Num(old, "max_seconds") < 1 || Num(old, "max_files") < 1) {
 			return nil, Fail(422, "validation", "自动审批必须设置文件数、Token 和时长上限")
 		}
 		if value, exists := old["notification_enabled"]; exists {

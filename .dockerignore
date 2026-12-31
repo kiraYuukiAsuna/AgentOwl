@@ -6,6 +6,7 @@
 !deploy/
 deploy/*
 !deploy/backend.Dockerfile
+!deploy/clis.txt
 **/.env
 **/.env.*
 **/.cache

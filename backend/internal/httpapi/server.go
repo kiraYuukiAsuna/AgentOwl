@@ -393,6 +393,10 @@ func (s *Server) settingsRoutes(m *http.ServeMux) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		s.respond(w, r, func() (service.Data, error) { return s.S.WorkspaceCLI(r.Context(), actor(r)) })
 	})
+	m.HandleFunc("GET /api/v1/settings/clis", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		s.respond(w, r, func() (service.Data, error) { return s.S.CLISettings(r.Context(), actor(r)) })
+	})
 	m.HandleFunc("POST /api/v1/settings/bytedcli", func(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
 			v, err := s.S.ManageWorkspaceCLI(r.Context(), tx, a, b)
