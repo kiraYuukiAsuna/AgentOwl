@@ -190,3 +190,34 @@ func mutateTestRaw(t *testing.T, s *Service, a Actor, fn func(pgx.Tx) error) {
 	t.Helper()
 	_, _, _ = s.Mutate(context.Background(), a, ID(), ID(), func(tx pgx.Tx) (Data, int, error) { return Data{"ok": true}, 200, fn(tx) })
 }
+
+func TestCLIAuthJobFailsCleanlyWhenCLIMissing(t *testing.T) {
+	s, admin := testService(t)
+	ctx := context.Background()
+	mutateTestRaw(t, s, admin, func(tx pgx.Tx) error {
+		_, err := s.ManageCLIAuth(ctx, tx, admin, "cis-cli", Data{"action": "authorize", "expected_version": 0})
+		return err
+	})
+	// Outside the Worker image the binary is absent: the job must record a readable
+	// failure, drop the sealed link, and schedule profile cleanup instead of hanging.
+	if err := s.cliAuthJob(ctx, Data{"cli": "cis-cli", "action": "authorize", "profile": mustProfile(t, s, "cis-cli")}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := cliAuthRow(ctx, s.DB, "cis-cli", false)
+	if err != nil || Str(st, "status") != "failed" || Str(st, "detail") == "" {
+		t.Fatalf("expected a recorded failure, got %#v %v", st, err)
+	}
+	var forget bool
+	if err = s.DB.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM jobs WHERE kind='cli_auth' AND payload->>'action'='forget' AND payload->>'profile'=$1)", Str(st, "profile")).Scan(&forget); err != nil || !forget {
+		t.Fatalf("expected a forget job for the profile, got %v %v", forget, err)
+	}
+}
+
+func mustProfile(t *testing.T, s *Service, name string) string {
+	t.Helper()
+	st, err := cliAuthRow(context.Background(), s.DB, name, false)
+	if err != nil || !validID(Str(st, "profile")) {
+		t.Fatalf("no profile for %s: %#v %v", name, st, err)
+	}
+	return Str(st, "profile")
+}
