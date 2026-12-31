@@ -108,11 +108,7 @@ function client() {
         title?: string;
         code?: string;
       };
-      if (
-        response.status === 401 &&
-        path !== "/api/v1/me" &&
-        path !== "/auth/login"
-      )
+      if (response.status === 401 && path !== "/api/v1/me")
         void mutate("me");
       if (response.status === 409)
         void mutate((key) => typeof key !== "string" || key !== "me");

@@ -52,7 +52,7 @@ func (s *Server) Handler() http.Handler {
 			problem(w, r, err)
 			return
 		}
-		write(w, 200, service.Data{"mode": "lark", "lark_apps": apps})
+		write(w, 200, service.Data{"lark_apps": apps})
 	})
 	m.HandleFunc("GET /health/live", func(w http.ResponseWriter, r *http.Request) { write(w, 200, service.Data{"status": "ok"}) })
 	m.HandleFunc("GET /health/ready", func(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +64,6 @@ func (s *Server) Handler() http.Handler {
 		}
 		write(w, 200, service.Data{"status": "ready"})
 	})
-	m.HandleFunc("GET /auth/login", s.oauthStart)
 	m.HandleFunc("GET /auth/lark/login", s.larkLogin)
 	m.HandleFunc("GET /auth/lark/callback", s.larkCallback)
 	m.Handle("POST /auth/logout", s.auth(http.HandlerFunc(s.logout)))
@@ -388,28 +387,6 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: "agentowl_session", Path: "/", MaxAge: -1, HttpOnly: true, Secure: strings.HasPrefix(s.S.Config.PublicURL, "https://"), SameSite: http.SameSiteLaxMode})
 	write(w, 200, service.Data{"status": "logged_out"})
-}
-func (s *Server) oauthStart(w http.ResponseWriter, r *http.Request) {
-	apps, err := s.S.LarkLoginApps(r.Context())
-	if err != nil {
-		problem(w, r, err)
-		return
-	}
-	if len(apps) == 1 {
-		if !s.allowLogin(r) {
-			problem(w, r, service.Fail(429, "rate_limited", "登录尝试过于频繁"))
-			return
-		}
-		location, state, err := s.S.LarkLoginStart(r.Context(), service.Str(apps[0], "id"), service.Actor{}, "", r.URL.Query().Get("next"))
-		if err != nil {
-			problem(w, r, err)
-			return
-		}
-		s.larkCookie(w, state)
-		http.Redirect(w, r, location, http.StatusFound)
-		return
-	}
-	http.Redirect(w, r, "/login", http.StatusFound)
 }
 func (s *Server) settingsRoutes(m *http.ServeMux) {
 	m.HandleFunc("GET /api/v1/settings/bytedcli", func(w http.ResponseWriter, r *http.Request) {

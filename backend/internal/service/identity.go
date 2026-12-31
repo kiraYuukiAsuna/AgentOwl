@@ -9,6 +9,12 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// sessionBindingValid must be embedded in a query over "sessions s JOIN principals p".
+// A session without a binding stays valid; a Lark-bound session is valid only while its
+// identity binding and the connector that issued it both remain enabled for user login.
+const sessionBindingValid = ` AND (s.identity_binding_id='' OR EXISTS(SELECT 1 FROM configs b WHERE b.id::text=s.identity_binding_id AND b.kind='identity-bindings' AND b.data->>'principal_id'=p.id::text AND COALESCE(b.data->>'enabled','true')<>'false'
+ AND EXISTS(SELECT 1 FROM configs c WHERE c.kind='connectors' AND c.data->>'provider'=b.data->>'provider' AND c.data->>'app_id'=b.data->>'app_id' AND c.data->>'user_login_enabled'='true' AND COALESCE(c.data->>'enabled','true')<>'false' AND COALESCE(c.data->>'status','') NOT IN ('disabled','revoked'))))`
+
 func (s *Service) Bootstrap(ctx context.Context) error {
 	tx, err := s.DB.Begin(ctx)
 	if err != nil {
@@ -58,9 +64,7 @@ func (s *Service) Authenticate(ctx context.Context, cookie string) (Actor, time.
 		'auth_settings',COALESCE((SELECT data FROM system_settings WHERE name='auth'),'{}'::jsonb)
 	) FROM sessions s JOIN principals p ON p.id=s.principal_id
 	 WHERE s.id_hash=$1 AND p.active
-	 AND (s.expires_at>now() OR (s.refresh_expires_at IS NOT NULL AND s.refresh_expires_at>now()))
-	 AND (s.identity_binding_id='' OR EXISTS(SELECT 1 FROM configs b WHERE b.id::text=s.identity_binding_id AND b.kind='identity-bindings' AND b.data->>'principal_id'=p.id::text AND COALESCE(b.data->>'enabled','true')<>'false'
-	 AND EXISTS(SELECT 1 FROM configs c WHERE c.kind='connectors' AND c.data->>'provider'=b.data->>'provider' AND c.data->>'app_id'=b.data->>'app_id' AND c.data->>'user_login_enabled'='true' AND COALESCE(c.data->>'enabled','true')<>'false' AND COALESCE(c.data->>'status','') NOT IN ('disabled','revoked'))))`, idHash)
+	 AND (s.expires_at>now() OR (s.refresh_expires_at IS NOT NULL AND s.refresh_expires_at>now()))`+sessionBindingValid, idHash)
 	if e != nil {
 		return Actor{}, 0, Fail(401, "unauthorized", "登录已失效，请重新登录")
 	}
@@ -113,8 +117,7 @@ func authenticate(ctx context.Context, q DB, cookie string) (Actor, error) {
 		return Actor{}, Fail(401, "unauthorized", "请先登录")
 	}
 	m, e := one(ctx, q, `SELECT to_jsonb(p)||jsonb_build_object('csrf_token',s.csrf) FROM sessions s JOIN principals p ON p.id=s.principal_id WHERE s.id_hash=$1 AND s.expires_at>now() AND p.active
-	 AND (s.identity_binding_id='' OR EXISTS(SELECT 1 FROM configs b WHERE b.id::text=s.identity_binding_id AND b.kind='identity-bindings' AND b.data->>'principal_id'=p.id::text AND COALESCE(b.data->>'enabled','true')<>'false'
-	 AND EXISTS(SELECT 1 FROM configs c WHERE c.kind='connectors' AND c.data->>'provider'=b.data->>'provider' AND c.data->>'app_id'=b.data->>'app_id' AND c.data->>'user_login_enabled'='true' AND COALESCE(c.data->>'enabled','true')<>'false' AND COALESCE(c.data->>'status','') NOT IN ('disabled','revoked'))))`, Hash([]byte(cookie)))
+	`+sessionBindingValid, Hash([]byte(cookie)))
 	if e != nil {
 		return Actor{}, Fail(401, "unauthorized", "登录已失效，请重新登录")
 	}
@@ -154,24 +157,6 @@ func (s *Service) SaveProfile(ctx context.Context, tx pgx.Tx, a Actor, b Data) (
 		m["csrf_token"] = a.CSRF
 	}
 	return m, e
-}
-
-func (s *Service) newSession(ctx context.Context, id string) (Data, string, error) {
-	ttls, e := s.readAuthTokenTTLs(ctx, s.DB)
-	if e != nil {
-		return nil, "", e
-	}
-	token, csrf := Token(), Token()
-	_, e = s.DB.Exec(ctx, "INSERT INTO sessions(id_hash,principal_id,csrf,expires_at) VALUES($1,$2,$3,$4)", Hash([]byte(token)), id, csrf, time.Now().Add(ttls.Access))
-	if e != nil {
-		return nil, "", e
-	}
-	m, e := one(ctx, s.DB, "SELECT to_jsonb(p) FROM principals p WHERE id=$1", id)
-	if e != nil {
-		return nil, "", e
-	}
-	m["csrf_token"] = csrf
-	return m, token, nil
 }
 
 func (s *Service) Logout(ctx context.Context, token string) error {

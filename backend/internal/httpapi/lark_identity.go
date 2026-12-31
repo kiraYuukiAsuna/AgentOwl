@@ -32,9 +32,12 @@ func (s *Server) larkLogin(w http.ResponseWriter, r *http.Request) {
 			problem(w, r, err)
 			return
 		}
-		if len(apps) == 1 {
-			connectorID = service.Str(apps[0], "id")
+		if len(apps) != 1 {
+			// Zero or several login apps: let the login page pick one explicitly.
+			http.Redirect(w, r, "/login", http.StatusFound)
+			return
 		}
+		connectorID = service.Str(apps[0], "id")
 	}
 	location, state, err := s.S.LarkLoginStart(r.Context(), connectorID, service.Actor{}, "", r.URL.Query().Get("next"))
 	if err != nil {

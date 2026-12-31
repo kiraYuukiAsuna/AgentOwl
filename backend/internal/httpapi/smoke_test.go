@@ -126,11 +126,11 @@ func TestHTTPSmokeFlow(t *testing.T) {
 		return out
 	}
 
-	if service.Str(req("GET", "/auth/config", nil, 200, "", true), "mode") != "lark" {
-		t.Fatal("expected lark auth mode")
+	if apps, _ := req("GET", "/auth/config", nil, 200, "", true)["lark_apps"].([]any); len(apps) != 1 {
+		t.Fatal("expected one lark login app")
 	}
 	req("GET", "/api/v1/me", nil, 401, "", true)
-	startRes, err := client.Get(app.URL + "/auth/login")
+	startRes, err := client.Get(app.URL + "/auth/lark/login")
 	if err != nil || startRes.StatusCode != 302 {
 		t.Fatalf("oauth login start failed: %v", err)
 	}

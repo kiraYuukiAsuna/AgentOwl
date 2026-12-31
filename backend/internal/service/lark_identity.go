@@ -300,24 +300,43 @@ func (s *Service) LarkLoginFinish(ctx context.Context, state, code, session stri
 				displayName = string(runes[:200])
 			}
 			email := validAutoProvisionEmail(fallback(identity.EnterpriseEmail, identity.Email))
+			// Members provisioned ahead of their first Lark login (the BOOTSTRAP_EMAIL
+			// administrator, or accounts created in settings) have no binding yet. Let them
+			// claim the account by email so their existing role is kept instead of being
+			// shadowed by a fresh viewer; this is also the only path to the first admin.
+			principalID := ""
 			if email != "" {
-				var taken bool
-				if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM principals WHERE email=$1)", email).Scan(&taken); e != nil {
+				if e = tx.QueryRow(ctx, `SELECT id::text FROM principals WHERE active AND lower(email)=$1
+				 AND NOT EXISTS(SELECT 1 FROM configs b WHERE b.kind='identity-bindings' AND b.data->>'principal_id'=principals.id::text) ORDER BY created_at LIMIT 1`, email).Scan(&principalID); e != nil && !errors.Is(e, pgx.ErrNoRows) {
 					return e
 				}
-				if taken {
-					email = ""
-				}
 			}
-			if email == "" {
-				email = syntheticLarkEmail(provider, identity.OpenID)
-			}
-			principalID := ID()
-			if _, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles,active) VALUES($1,$2,$3,'viewer','{}',true)", principalID, displayName, email); e != nil {
-				return e
-			}
-			a = Actor{ID: principalID, Name: displayName, Email: email, Role: "viewer"}
 			bindingID = ID()
+			action, target, targetID := "claim_identity", "identity-bindings", bindingID
+			if principalID != "" {
+				p, e := one(ctx, tx, "SELECT to_jsonb(p) FROM principals p WHERE id::text=$1", principalID)
+				if e != nil {
+					return e
+				}
+				a = actorFrom(p)
+			} else {
+				var taken bool
+				if email != "" {
+					if e = tx.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM principals WHERE email=$1)", email).Scan(&taken); e != nil {
+						return e
+					}
+				}
+				if email == "" || taken {
+					email = syntheticLarkEmail(provider, identity.OpenID)
+				}
+				principalID = ID()
+				if _, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles,active) VALUES($1,$2,$3,'viewer','{}',true)", principalID, displayName, email); e != nil {
+					return e
+				}
+				a = Actor{ID: principalID, Name: displayName, Email: email, Role: "viewer"}
+				action, target = "auto_provision", "principals"
+				targetID = principalID
+			}
 			b := Data{"principal_id": principalID, "provider": provider, "app_id": appID, "subject_id": identity.OpenID, "display_name": displayName, "verified_at": time.Now().UTC().Format(time.RFC3339), "enabled": true}
 			name := strings.Join([]string{provider, appID, identity.OpenID}, ":")
 			if _, e = tx.Exec(ctx, "INSERT INTO configs(id,kind,name,data) VALUES($1,'identity-bindings',$2,$3)", bindingID, name, JSON(b)); e != nil {
@@ -326,7 +345,7 @@ func (s *Service) LarkLoginFinish(ctx context.Context, state, code, session stri
 			if _, e = tx.Exec(ctx, "INSERT INTO config_versions(config_id,version,data,actor_id) SELECT id,version,data,$2 FROM configs WHERE id=$1", bindingID, principalID); e != nil {
 				return e
 			}
-			if e = audit(ctx, tx, a, "auto_provision", "principals", principalID, ""); e != nil {
+			if e = audit(ctx, tx, a, action, target, targetID, ""); e != nil {
 				return e
 			}
 		}
@@ -388,8 +407,7 @@ func (s *Service) refreshLarkSession(ctx context.Context, idHash string) (Actor,
 		'auth_settings',COALESCE((SELECT data FROM system_settings WHERE name='auth'),'{}'::jsonb)
 	) FROM sessions s JOIN principals p ON p.id=s.principal_id
 	 WHERE s.id_hash=$1 AND p.active
-	 AND (s.identity_binding_id='' OR EXISTS(SELECT 1 FROM configs b WHERE b.id::text=s.identity_binding_id AND b.kind='identity-bindings' AND b.data->>'principal_id'=p.id::text AND COALESCE(b.data->>'enabled','true')<>'false'
-	 AND EXISTS(SELECT 1 FROM configs c WHERE c.kind='connectors' AND c.data->>'provider'=b.data->>'provider' AND c.data->>'app_id'=b.data->>'app_id' AND c.data->>'user_login_enabled'='true' AND COALESCE(c.data->>'enabled','true')<>'false' AND COALESCE(c.data->>'status','') NOT IN ('disabled','revoked'))))
+	`+sessionBindingValid+`
 	 FOR UPDATE OF s`, idHash)
 	if err != nil {
 		return Actor{}, 0, Fail(401, "unauthorized", "登录已失效，请重新登录")

@@ -7,14 +7,14 @@ AgentOwl 面向单团队、单主机部署。Compose 中所有持久化数据都
 ### 首次启动步骤
 
 1. 用普通部署账号运行 `make init`，确认 `deploy/.env` 中的 `APP_UID` / `APP_GID` 与目录属主一致。
-2. 生产环境在 `deploy/.env` 中配置 `PUBLIC_URL=https://你的域名`、`AUTH_MODE=oidc`、`OIDC_ISSUER`、`OIDC_CLIENT_ID`、`BOOTSTRAP_EMAIL` 和 `BOOTSTRAP_SUBJECT`。身份源的回调地址填 `PUBLIC_URL/auth/callback`。
-3. 将客户端密钥写入 `deploy/data/secrets/oidc_client_secret`。首个管理员必须通过 `BOOTSTRAP_SUBJECT` 指定稳定的 OIDC Subject（不会仅凭邮箱自动授予管理员权限）；其余成员上线后由管理员在「设置 → 团队成员」添加。
+2. 在 `deploy/.env` 中配置 `PUBLIC_URL=https://你的域名` 和 `BOOTSTRAP_EMAIL`（首个管理员的企业邮箱）。Web 登录只支持飞书 / Lark OAuth：启动后在「设置 → 平台账号」添加飞书应用，在飞书开放平台登记回调地址 `PUBLIC_URL/auth/lark/callback`，并打开该应用的「飞书登录与绑定」开关，详见 2.2 节。
+3. 首个管理员由 `BOOTSTRAP_EMAIL` 预建，其首次飞书登录按企业邮箱认领该账号并保留 `admin` 角色；其余成员首次登录自动创建为 `viewer`，上线后由管理员在「设置 → 团队成员」调整角色。
 4. 执行 `make up`，依次确认一次性迁移完成、本机 `http://127.0.0.1:8080/health/ready` 返回正常，以及 Web 登录页可打开（健康检查直接请求 API，不走前端代理）。
 5. 参考 `deploy/nginx.example.conf` 配置域名与 TLS。Web 和 API 默认映射宿主机回环地址的 `3000` / `8080` 端口；若改动 `WEB_PORT` / `API_PORT`，记得同步更新 Nginx 上游地址。内部许可端口 `8081`、Runner 端口 `8090` 与数据库均不应对公网开放，Nginx 必须拦截对 `/internal/` 的外部访问。
 
 ### 登录与权限说明
 
-- 本地密码登录仅建议用于开发或内部受控环境，密码长度要求至少 12 字节。
+- 登录只接受飞书 / Lark OAuth，不存在本地密码账号。应用开启「启用 OAuth 刷新令牌（offline_access）」后，会话在 Refresh 有效期内自动续期；未开启时会话到期即需重新授权。Access / Refresh 有效期由管理员在「设置 → 登录会话」调整，对所有成员立即生效。
 - 会话 Cookie 开启 `HttpOnly`、`SameSite=Lax`（HTTPS 下开启 `Secure`），所有写接口均校验 CSRF Token。停用成员或修改授权后，其现有会话会立即失效。
 - 内置角色包括 `admin`、`developer`、`oncall`、`knowledge`、`viewer`，单个成员可拥有多个角色。渠道与仓库授权按系统 ID 配置，`*` 表示允许访问全部资源。在飞书卡片中点击按钮不会自动获得 Web 权限。
 
@@ -37,16 +37,16 @@ AgentOwl 面向单团队、单主机部署。Compose 中所有持久化数据都
 
 ### 2.2 飞书登录与身份绑定
 
-已有成员绑定飞书账号后，既可直接用飞书登录 Web，也能在审批卡片、任务上下文中自动识别同一成员身份：
+Web 只支持飞书 / Lark OAuth 登录。成员绑定飞书账号后，也能在审批卡片、任务上下文中自动识别同一成员身份：
 
 1. 在飞书/Lark 应用的安全设置中登记回调地址 `PUBLIC_URL/auth/lark/callback`（也可在「个人中心 → 飞书账号 → 应用配置」直接复制），发布应用并把团队成员加入可用范围。
-2. 在「设置 → 平台账号」打开该应用的「飞书登录与绑定」开关。
-3. 成员用现有账号登录 AgentOwl，在「个人中心」选择应用并完成飞书授权。管理员也可在「设置 → 身份绑定」手动维护成员与 Open ID 的对应关系。
+2. 在「设置 → 平台账号」打开该应用的「飞书登录与绑定」开关；需要长时间保持登录时，同时开启「启用 OAuth 刷新令牌（offline_access）」并在飞书开放平台申请 `offline_access` 权限。
+3. 成员打开登录页选择应用完成飞书授权。管理员也可在「设置 → 身份绑定」手动维护成员与 Open ID 的对应关系。
 
 身份绑定遵循以下规则：
-- 严格按 `(provider, app_id, open_id)` 精确匹配，不按姓名或邮箱自动合并账号，也不会创建新成员或改变原有角色与资源范围。
+- 已有绑定严格按 `(provider, app_id, open_id)` 精确匹配。尚无任何绑定的成员（如 `BOOTSTRAP_EMAIL` 预建的管理员，或在「团队成员」中提前创建的账号）在首次登录时按企业邮箱认领，保留原有角色与资源范围；其余首次登录者自动创建为 `viewer`。已被绑定的账号不会再按邮箱被认领。
 - 同一成员在同一个应用下只能绑定一个飞书账号；更换绑定需先解绑。解绑会立即撤销该绑定对应的登录会话，成员唯一可用的登录方式不允许自行解绑。
-- 网页登录授权拿到的用户 Token 仅用于读取本人身份，不会落库、续期或传给模型；群同步和个人回复分别授权，通知使用应用身份。
+- 网页登录授权拿到的用户 Token 仅用于读取本人身份与续期登录态：开启 `offline_access` 时 Refresh Token 加密落库并轮换，不会传给模型或用于其他接口；群同步和个人回复分别授权，通知使用应用身份。
 
 ### 2.3 能力检查、定时同步与附件限制
 

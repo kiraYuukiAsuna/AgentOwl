@@ -350,6 +350,71 @@ func TestLarkAutoProvisionsViewerAndBlocksDisabledBinding(t *testing.T) {
 	}
 }
 
+func TestLarkFirstLoginClaimsProvisionedAdminByEmail(t *testing.T) {
+	s, admin := testService(t)
+	ctx := context.Background()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/open-apis/authen/v2/oauth/token":
+			_ = json.NewEncoder(w).Encode(Data{"code": 0, "access_token": "tok-admin", "expires_in": 7200})
+		case "/open-apis/authen/v1/user_info":
+			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"open_id": "ou_admin", "name": "管理员", "enterprise_email": "Admin@Example.test", "tenant_key": "tenant_corp"}})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer server.Close()
+	app := supportConfig(t, s, "connectors", Data{"provider": "feishu", "app_id": "cli_claim", "tenant_id": "tenant_corp", "name": "团队飞书", "user_login_enabled": true, "base_url": server.URL}, Data{"app_secret": "test-only-secret"})
+
+	// The BOOTSTRAP_EMAIL administrator has no binding yet; the first Lark login must claim
+	// that account (case-insensitive email) and keep the admin role instead of provisioning a viewer.
+	_, state, err := s.LarkLoginStart(ctx, app, Actor{}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.LarkLoginFinish(ctx, state, "code", "")
+	if err != nil || res.Token == "" || res.Binding {
+		t.Fatalf("unexpected claim login result: %#v err=%v", res, err)
+	}
+	actor, _, err := s.Authenticate(ctx, res.Token)
+	if err != nil || actor.ID != admin.ID || actor.Role != "admin" {
+		t.Fatalf("bootstrap admin was not claimed: %#v err=%v", actor, err)
+	}
+	if supportCount(t, s, "SELECT count(*) FROM principals") != 1 {
+		t.Fatal("claim created a duplicate principal")
+	}
+	if supportCount(t, s, "SELECT count(*) FROM audit_events WHERE action='claim_identity'") != 1 {
+		t.Fatal("expected claim_identity audit event")
+	}
+
+	// Once bound, the same email must never be claimed again: a second Lark identity with that
+	// email gets its own viewer account instead of taking over the administrator.
+	server2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/open-apis/authen/v2/oauth/token":
+			_ = json.NewEncoder(w).Encode(Data{"code": 0, "access_token": "tok-2", "expires_in": 7200})
+		case "/open-apis/authen/v1/user_info":
+			_ = json.NewEncoder(w).Encode(Data{"code": 0, "data": Data{"open_id": "ou_impostor", "name": "冒名者", "enterprise_email": "admin@example.test", "tenant_key": "tenant_corp"}})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer server2.Close()
+	otherApp := supportConfig(t, s, "connectors", Data{"provider": "feishu", "app_id": "cli_claim_2", "tenant_id": "tenant_corp", "name": "第二个应用", "user_login_enabled": true, "base_url": server2.URL}, Data{"app_secret": "test-only-secret"})
+	_, state2, err := s.LarkLoginStart(ctx, otherApp, Actor{}, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res2, err := s.LarkLoginFinish(ctx, state2, "code", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	actor2, _, err := s.Authenticate(ctx, res2.Token)
+	if err != nil || actor2.ID == admin.ID || actor2.Role != "viewer" {
+		t.Fatalf("bound admin was re-claimed by email: %#v err=%v", actor2, err)
+	}
+}
+
 func TestLarkOAuthRefreshRotationAndConcurrency(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()

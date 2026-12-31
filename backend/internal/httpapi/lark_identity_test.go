@@ -121,18 +121,20 @@ func TestLarkOAuthBrowserFlowBindUnbindAndRefresh(t *testing.T) {
 		return res.StatusCode, res.Header, result
 	}
 
-	// Config exposes OAuth mode and legacy POST /auth/login is gone.
+	// Config only lists login apps; the legacy /auth/login and password routes are gone.
 	status, _, authCfg := request("GET", "/auth/config", "", "")
-	if status != 200 || service.Str(authCfg, "mode") != "lark" {
+	apps, _ := authCfg["lark_apps"].([]any)
+	if status != 200 || len(apps) != 1 {
 		t.Fatalf("unexpected auth config: %d %#v", status, authCfg)
 	}
-	status, _, _ = request("POST", "/auth/login", `{"email":"admin@example.test","password":"ignored"}`, "")
-	if status != 405 {
-		t.Fatalf("expected legacy POST /auth/login removed (405), got %d", status)
+	for _, legacy := range []struct{ method, path string }{{"GET", "/auth/login"}, {"POST", "/auth/login"}} {
+		if status, _, _ = request(legacy.method, legacy.path, `{"email":"admin@example.test","password":"ignored"}`, ""); status != 404 {
+			t.Fatalf("expected legacy %s %s removed (404), got %d", legacy.method, legacy.path, status)
+		}
 	}
 
-	// Direct /auth/login preserves safe ?next= return path and requests offline_access.
-	status, headers, _ := request("GET", "/auth/login?next=%2Fcases%2F42", "", "")
+	// /auth/lark/login preserves safe ?next= return path and requests offline_access.
+	status, headers, _ := request("GET", "/auth/lark/login?next=%2Fcases%2F42", "", "")
 	if status != 302 {
 		t.Fatalf("expected direct lark redirect, got %d", status)
 	}

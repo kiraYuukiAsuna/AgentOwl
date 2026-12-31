@@ -9472,12 +9472,6 @@
       "AuthConfig": {
         "type": "object",
         "properties": {
-          "mode": {
-            "type": "string",
-            "enum": [
-              "lark"
-            ]
-          },
           "lark_apps": {
             "type": "array",
             "items": {
@@ -9486,7 +9480,7 @@
           }
         },
         "required": [
-          "mode"
+          "lark_apps"
         ],
         "additionalProperties": false
       },

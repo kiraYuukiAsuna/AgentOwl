@@ -284,12 +284,7 @@ export interface AuthConfig extends Parsable {
      * The lark_apps property
      */
     larkApps?: LarkLoginApp[] | null;
-    /**
-     * The mode property
-     */
-    mode?: AuthConfig_mode | null;
 }
-export type AuthConfig_mode = (typeof AuthConfig_modeObject)[keyof typeof AuthConfig_modeObject];
 export interface AuthorizationURL extends Parsable {
     /**
      * The url property
@@ -2644,7 +2639,6 @@ export function deserializeIntoAuditList(auditList: Partial<AuditList> | undefin
 export function deserializeIntoAuthConfig(authConfig: Partial<AuthConfig> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
         "lark_apps": n => { authConfig.larkApps = n.getCollectionOfObjectValues<LarkLoginApp>(createLarkLoginAppFromDiscriminatorValue); },
-        "mode": n => { authConfig.mode = n.getEnumValue<AuthConfig_mode>(AuthConfig_modeObject); },
     }
 }
 /**
@@ -6725,7 +6719,6 @@ export function serializeAuditList(writer: SerializationWriter, auditList: Parti
 export function serializeAuthConfig(writer: SerializationWriter, authConfig: Partial<AuthConfig> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!authConfig || isSerializingDerivedType) { return; }
     writer.writeCollectionOfObjectValues<LarkLoginApp>("lark_apps", authConfig.larkApps, serializeLarkLoginApp);
-    writer.writeEnumValue<AuthConfig_mode>("mode", authConfig.mode);
 }
 /**
  * Serializes information the current object
@@ -9759,9 +9752,6 @@ export const AdmissionDecisionAction_actionObject = {
 export const AdmissionDecisionAction_followup_modeObject = {
     Manual: "manual",
     Within_scope: "within_scope",
-} as const;
-export const AuthConfig_modeObject = {
-    Lark: "lark",
 } as const;
 export const CapabilityProbe_capabilityObject = {
     Bot_identity: "bot_identity",

@@ -41,14 +41,14 @@ def execute(script,root,arg):
 def layout(root):
     deploy=root/'deploy';deploy.mkdir(parents=True)
     (deploy/'compose.yaml').write_text('name: agentowl-test\nservices: {}\n')
-    (deploy/'.env.example').write_text('AUTH_MODE=local\n')
+    (deploy/'.env.example').write_text('PUBLIC_URL=http://localhost:3000\n')
     return deploy
 def checksum(path):
     digest=hashlib.sha256(path.read_bytes()).hexdigest()
     pathlib.Path(str(path)+'.sha256').write_text(digest+'\n')
 with tempfile.TemporaryDirectory(prefix='agentowl-backup-test-') as tmp:
     base=pathlib.Path(tmp);original=layout(base/'original')
-    (original/'.env').write_text('AUTH_MODE=local\n')
+    (original/'.env').write_text('PUBLIC_URL=http://localhost:3000\n')
     secrets=original/'data/secrets';secrets.mkdir(parents=True)
     secret=secrets/'key';secret.write_text('private-test-value');secret.chmod(0o600)
     archive=base/'backup.tar'
@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory(prefix='agentowl-backup-test-') as tmp:
                 if kind in (tarfile.SYMTYPE,tarfile.LNKTYPE):info.linkname='/tmp/outside-agentowl'
                 tar.addfile(info,io.BytesIO(body) if kind==tarfile.REGTYPE else None)
             add('agentowl-backup.json',json.dumps({'format':1,'kind':'offline-full-data','runner':False}).encode())
-            add('compose.yaml',(target/'compose.yaml').read_bytes());add('.env',b'AUTH_MODE=local\n')
+            add('compose.yaml',(target/'compose.yaml').read_bytes());add('.env',b'PUBLIC_URL=http://localhost:3000\n')
             add('data',kind=tarfile.REGTYPE if variant=='wrong-root-type' else tarfile.DIRTYPE,mode=0o700)
             if variant=='traversal':add('data/../../escape',b'escape')
             elif variant=='absolute':add('/tmp/outside-agentowl',b'escape')

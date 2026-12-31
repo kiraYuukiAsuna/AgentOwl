@@ -121,11 +121,13 @@ docs/
 
 ### 4.1 Web 会话与平台身份绑定
 
-Web 端支持团队身份源（OAuth/OIDC）或内部本地密码登录，由 Go API 完成认证并颁发服务端会话。浏览器仅持有 `HttpOnly`、`SameSite=Lax`（HTTPS 下含 `Secure`）的会话 Cookie，不在 LocalStorage 存放令牌；所有写请求均校验 CSRF Token，登出或改权立即作废服务端会话。
+Web 端只支持飞书 / Lark OAuth 登录（不存在本地密码账号），由 Go API 完成授权码交换并颁发服务端会话。浏览器仅持有 `HttpOnly`、`SameSite=Lax`（HTTPS 下含 `Secure`）的会话 Cookie，不在 LocalStorage 存放令牌；所有写请求均校验 CSRF Token，登出或改权立即作废服务端会话。
 
-对接 OAuth/OIDC 时使用授权码模式 + 绑定交易的 `state` + S256 PKCE，OIDC 额外核验 issuer、audience、签名与 `nonce`（遵循 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)，不把飞书登录直接当标准 OIDC 处理）。
+登录使用授权码模式 + 绑定交易的 `state` + S256 PKCE（遵循 [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html)）。飞书授权端不是标准 OIDC Provider，因此不签发也不核验 id_token，而是以授权码换取用户 Token 并调用用户信息接口确认身份；登录交易绑定 `state`、PKCE、应用配置版本与发起会话，10 分钟过期且只能消费一次。
 
-- **飞书身份绑定**：内部成员与外部账号按 `(provider, app_id, subject_id)` 明确绑定（飞书的 `subject_id` 为应用内 Open ID）。成员在登录状态下发起绑定，服务端交换授权码并读取用户信息；绑定交易绑定浏览器 `state`、S256 PKCE、应用配置版本和发起人当前会话，10 分钟过期且只能消费一次。用户 Token 不落库，也不传给模型或 Runner。
+- **飞书身份绑定**：内部成员与外部账号按 `(provider, app_id, subject_id)` 明确绑定（飞书的 `subject_id` 为应用内 Open ID）。已有成员可在登录状态下于「个人中心」发起绑定，服务端交换授权码并读取用户信息；绑定交易绑定浏览器 `state`、S256 PKCE、应用配置版本和发起人当前会话，10 分钟过期且只能消费一次。
+- **首次登录与账号认领**：授权身份尚无绑定时，若其企业邮箱匹配一个尚无任何绑定的既有成员（`BOOTSTRAP_EMAIL` 预建的管理员，或在「团队成员」中提前创建的账号），则认领该账号并保留原角色；否则自动创建 `viewer`。已被绑定的账号不会再按邮箱认领，停用成员或停用绑定均阻止登录。
+- **会话续期**：应用开启 `offline_access` 后，Refresh Token 加密封存落库并在每次续期时轮换，Access / Refresh 有效期由管理员在「设置 → 登录会话」统一配置；未开启时会话按 Access 有效期滑动续期至 Refresh 上限。任何用户 Token 都不会传给模型或 Runner。
 - **权限隔离**：飞书登录仅匹配已绑定且启用的成员，不按姓名或邮箱自动合并账号，也不改变成员角色或资源范围。每次认证都会重检成员、绑定状态和应用的登录开关，解绑立即注销相关会话。消息请求人、任务上下文和审批卡片共用同一套身份解析逻辑，群成员身份或卡片字段均无法绕过后端角色与资源检查。
 - **管理员初始化**：首个管理员通过部署变量显式指定稳定身份，不会把第一个登录的人默认升为管理员。外部提问者凭已验证的平台身份和来源关系提交“已解决/未解决/转人工”反馈，无需成为内部成员。
 - **细粒度鉴权**：采用“角色 + 资源范围”双层检查——角色控制能做什么操作，资源范围限制能看哪些渠道、模块和仓库，列表、详情、搜索、下载和后台任务口径一致。
@@ -394,7 +396,7 @@ Worker 发布模块在独立临时目录接收已批准的改动清单，关闭 
 
 | 路径 | 用途 |
 |---|---|
-| `GET /auth/login`、`GET /auth/callback`、`POST /auth/logout` | Web 登录与登出流程 |
+| `GET /auth/config`、`GET /auth/lark/login`、`GET /auth/lark/callback`、`POST /auth/logout` | 可登录应用列表、飞书 OAuth 登录与登出流程 |
 | `GET /api/v1/me`、`PATCH /api/v1/me` | 当前用户信息、权限范围、CSRF 初始化与资料更新 |
 | `/api/v1/cases`、`/{id}`、`/{id}/actions`、`/{id}/feedback`、`/{id}/relations`、`/{id}/events` | 问题管理、状态操作、用户反馈、重复关联与时间线 |
 | `POST /api/v1/cases/{id}/reply-drafts`、`POST /api/v1/replies/{id}/submit` | 生成/保存回复草稿与提交发送审批 |
@@ -498,7 +500,7 @@ deploy/data/
 |---|---|---|
 | 群聊接入 | 飞书/Lark 区域、应用归属、首批群清单 | 逐项能力检查与失效场景测试通过 |
 | 代码仓库 | 仓库白名单、允许路径、分支规则与测试命令 | 读写同步、幂等核对与 Draft PR 实测通过 |
-| 身份源 | OIDC 配置、成员映射与初始管理员 Subject | 登录、登出、撤权与卡片身份映射通过 |
+| 身份源 | 飞书应用登录开关、邮箱认领、身份绑定与 Refresh Token 续期 | 登录、登出、撤权、会话续期与卡片身份映射通过 |
 | 模型服务 | 数据合规范围、结构化 JSON 与工具调用兼容度、预算 | Schema 校验、用量统计与问答/改码质量达标 |
 | 运行机器 | Linux 宿主机、Rootless Docker、资源限制模式与磁盘边界 | 初始化、预检、启停、对账与工具链镜像实测通过 |
 | 值班与知识 | 初始文档来源、公开范围、维护者与值班路由 | 知识可追溯、转人工确有值班人接收 |
