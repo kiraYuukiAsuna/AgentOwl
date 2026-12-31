@@ -7,6 +7,9 @@
 deploy/*
 !deploy/backend.Dockerfile
 !deploy/clis.txt
+deploy/vendor/*
+!deploy/vendor/README.md
+!deploy/vendor/mediakit-cli/**
 **/.env
 **/.env.*
 **/.cache

@@ -9,5 +9,6 @@ services:
     image: agentowl-bytedcli-worker:0.1.0
     volumes:
       - ./data/bytedcli-profiles:/data/bytedcli-profiles
+      - ./data/cli-profiles:/data/cli-profiles
     environment:
       PATH: /opt/clis/bin:/opt/bytedcli/bin:/usr/local/bin:/usr/bin:/bin:/data/lark-bin

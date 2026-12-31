@@ -17,3 +17,5 @@ Frontend/lib/api/.kiota-check.*
 deploy/.agentowl-restore-*
 lark-im-resources/
 .openidea/
+deploy/vendor/*
+!deploy/vendor/README.md

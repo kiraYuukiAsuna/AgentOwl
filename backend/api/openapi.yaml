@@ -7279,6 +7279,9 @@
     "/api/v1/settings/clis/probe": {
       "post":{"operationId":"probeCliRuntime","tags":["settings"],"parameters":[{"name":"Idempotency-Key","in":"header","schema":{"type":"string"}},{"name":"X-CSRF-Token","in":"header","schema":{"type":"string"}}],"responses":{"202":{"description":"Accepted; the Worker re-detects installed CLIs","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"type":"string"}}}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}}
     },
+    "/api/v1/settings/clis/{name}/auth": {
+      "post":{"operationId":"manageCliAuth","tags":["settings"],"parameters":[{"name":"name","in":"path","required":true,"schema":{"type":"string"}},{"name":"Idempotency-Key","in":"header","schema":{"type":"string"}},{"name":"X-CSRF-Token","in":"header","schema":{"type":"string"}}],"requestBody":{"required":true,"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CliAuthAction"}}}},"responses":{"202":{"description":"Accepted","content":{"application/json":{"schema":{"type":"object","properties":{"status":{"type":"string"}}}}}},"default":{"description":"Error","content":{"application/problem+json":{"schema":{"$ref":"#/components/schemas/Problem"}}}}}}
+    },
     "/api/v1/settings/lark-cli": {
       "get": {
         "operationId": "getLarkCli",
@@ -11567,8 +11570,11 @@
       "CliRuntime": {
         "type":"object","additionalProperties":false,"properties":{"policy_mode":{"type":"string","enum":["auto","manual","deny"]},"policy_id":{"type":"string"},"checked_at":{"type":"string"},"items":{"type":"array","items":{"$ref":"#/components/schemas/CliRuntimeItem"}}}
       },
+      "CliAuthAction": {
+        "type":"object","additionalProperties":false,"properties":{"action":{"type":"string","enum":["authorize","check","disconnect","save_key"]},"host":{"type":"string"},"api_key":{"type":"string"},"expected_version":{"type":"integer","format":"int64"}},"required":["action"]
+      },
       "CliRuntimeItem": {
-        "type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"bin":{"type":"string"},"version":{"type":"string"},"auth":{"type":"string"},"summary":{"type":"string"},"installed":{"type":"boolean"},"executable":{"type":"boolean"},"status":{"type":"string"},"detail":{"type":"string"}}
+        "type":"object","additionalProperties":false,"properties":{"name":{"type":"string"},"bin":{"type":"string"},"version":{"type":"string"},"auth":{"type":"string"},"summary":{"type":"string"},"installed":{"type":"boolean"},"executable":{"type":"boolean"},"status":{"type":"string"},"detail":{"type":"string"},"account":{"type":"string"},"host":{"type":"string"},"auth_version":{"type":"integer","format":"int64"},"verification_url":{"type":"string"}}
       },
       "WorkspaceCLI": {
         "type":"object","additionalProperties":false,"properties":{"version":{"type":"integer","format":"int64"},"status":{"type":"string"},"account":{"type":"string"},"detail":{"type":"string"},"verification_url":{"type":"string"}}

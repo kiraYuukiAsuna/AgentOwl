@@ -33,9 +33,9 @@ var cliSpecs = []cliSpec{
 	{"dev-cli", "dev-cli", "0.1.9", "bytecloud", "DevOps CLI：流水线与 bits 开发者工具（无本地凭据时回退到团队账号）", map[string]string{"DEVCLI_UPDATE_MODE": "off", "DEVCLI_TELEMETRY": "off"}},
 	{"design", "design", "0.11.35", "bytecloud", "Design CLI：设计稿与 Figma 设计转代码（委托 bytedcli 登录态）", nil},
 	{"argos", "argos", "1.0.89", "bytecloud_jwt", "Argos SRE CLI：日志与监控查询（注入团队账号的 ByteCloud JWT）", map[string]string{"ARGOS_NON_INTERACTIVE_AUTH": "1", "ARGOS_SKIP_UPDATE_CHECK": "1"}},
-	{"cis-cli", "cis-cli", "0.67.1", "login", "CIS Skill CLI 平台（飞书设备码登录，暂未接入会话执行）", map[string]string{"CREDSTORE_BACKEND": "file"}},
-	{"meegle", "meegle", "1.0.31", "login", "Meegle（飞书项目）CLI（需单独登录或 MEEGLE_USER_ACCESS_TOKEN，暂未接入）", map[string]string{"MEEGLE_NO_UPDATE_CHECK": "1"}},
-	{"mediakit-cli", "mediakit-cli", "0.2.2", "api_key", "MediaKit 媒体处理 CLI（需 API Key，暂未接入）", map[string]string{"MEDIAKIT_DISABLE_UPDATE_CHECK": "1"}},
+	{"cis-cli", "cis-cli", "0.67.1", "device_code", "CIS Skill CLI 平台（飞书设备码登录，在设置页完成）", map[string]string{"CREDSTORE_BACKEND": "file"}},
+	{"meegle", "meegle", "1.0.31", "device_code", "Meegle（飞书项目）CLI（设备码登录，需填写主机名）", map[string]string{"MEEGLE_NO_UPDATE_CHECK": "1"}},
+	{"mediakit-cli", "mediakit-cli", "0.2.2", "api_key", "MediaKit 媒体处理 CLI（API Key，在设置页录入）", map[string]string{"MEDIAKIT_DISABLE_UPDATE_CHECK": "1"}},
 	{"lark-cli", "lark-cli", "", "lark", "飞书 / Lark CLI（消息归档由工作区 lark-cli 授权驱动，暂不开放给会话执行）", nil},
 }
 
@@ -89,7 +89,7 @@ func validateCLIArgs(args []string) error {
 // InstalledCLIs reports every registered CLI with what the Worker can actually run now.
 // The API process has no CLIs, so install and version facts come from the Worker's
 // latest cli_probe job (system_settings "clis:runtime"); auth and policy are computed here.
-func (s *Service) InstalledCLIs(ctx context.Context) ([]Data, error) {
+func (s *Service) InstalledCLIs(ctx context.Context, actor Actor) ([]Data, error) {
 	st, err := teamLoginRow(ctx, s.DB, false)
 	if err != nil {
 		return nil, err
@@ -128,8 +128,32 @@ func (s *Service) InstalledCLIs(ctx context.Context) ([]Data, error) {
 			if mode != "auto" {
 				item["detail"] = "审批策略「会话执行 CLI」未设为自动批准，会话中不可执行"
 			}
+		case spec.Auth == "device_code" || spec.Auth == "api_key":
+			auth, e := s.cliAuthView(ctx, spec.Name, actor)
+			if e != nil {
+				return nil, e
+			}
+			for _, key := range []string{"verification_url", "host"} {
+				if v, ok := auth[key]; ok {
+					item[key] = v
+				}
+			}
+			item["auth_version"] = Num(auth, "version")
+			if Str(auth, "status") != "ready" {
+				item["status"] = "login_required"
+				if spec.Auth == "api_key" {
+					item["detail"] = "请管理员在下方填写 API Key"
+				} else {
+					item["detail"] = "请管理员在下方完成设备码登录"
+				}
+				break
+			}
+			item["status"], item["executable"], item["account"] = "ready", mode == "auto", Str(auth, "account")
+			if mode != "auto" {
+				item["detail"] = "审批策略「会话执行 CLI」未设为自动批准，会话中不可执行"
+			}
 		default:
-			item["status"], item["detail"] = "auth_not_configured", "该 CLI 需要单独登录或 API Key，暂未接入会话执行"
+			item["status"], item["detail"] = "auth_not_configured", "该 CLI 暂未开放会话执行"
 		}
 		items = append(items, item)
 	}
@@ -202,7 +226,7 @@ func (s *Service) CLISettings(ctx context.Context, a Actor) (Data, error) {
 	if a.ID == "" {
 		return nil, Forbidden
 	}
-	items, err := s.InstalledCLIs(ctx)
+	items, err := s.InstalledCLIs(ctx, a)
 	if err != nil {
 		return nil, err
 	}
@@ -266,8 +290,21 @@ func (s *Service) runChatCLI(ctx context.Context, a Actor, name string, args []s
 		} else {
 			env = append(env, "HOME="+home)
 		}
+	case "device_code", "api_key":
+		cliHome, envExtra, err := s.cliAuthForRun(ctx, spec)
+		if err != nil {
+			return "", err
+		}
+		for key, value := range envExtra {
+			env = append(env, key+"="+value)
+		}
+		if cliHome != "" {
+			env = append(env, "HOME="+cliHome)
+		} else {
+			env = append(env, "HOME="+work)
+		}
 	default:
-		return "", Fail(409, "cli_auth_required", "该 CLI 需要单独登录或 API Key，暂未接入会话执行")
+		return "", Fail(409, "cli_auth_required", "该 CLI 暂未开放会话执行")
 	}
 	bin, err := exec.LookPath(spec.Bin)
 	if err != nil {

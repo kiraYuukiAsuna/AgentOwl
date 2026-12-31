@@ -11,6 +11,7 @@ import {
 } from "./generated/agentOwlClient";
 import type {
   Action,
+  CliAuthAction,
   WorkspaceCLIAction,
   AuthSettingsUpdate,
   CaseEscaped,
@@ -379,6 +380,7 @@ export const api = {
   workspaceCLI: () => resource().settings.bytedcli.get(),
   cliRuntime: () => resource().settings.clis.get(),
   probeCliRuntime: () => resource().settings.clis.probe.post(),
+  manageCliAuth: (name: string, body: CliAuthAction) => resource().settings.clis.byName(name).auth.post(body),
   manageWorkspaceCLI: (body: WorkspaceCLIAction) => resource().settings.bytedcli.post(body),
   manageLarkCli: (action: "check" | "update", targetVersion?: string) =>
     resource().settings.larkCli.post({ action, targetVersion }),

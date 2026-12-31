@@ -4,6 +4,8 @@
 // @ts-ignore
 import { createCliRuntimeFromDiscriminatorValue, createProblemFromDiscriminatorValue, type CliRuntime, type Problem } from '../../../../models/index.js';
 // @ts-ignore
+import { type WithNameItemRequestBuilder, WithNameItemRequestBuilderNavigationMetadata } from './item/index.js';
+// @ts-ignore
 import { ProbeRequestBuilderRequestsMetadata, type ProbeRequestBuilder } from './probe/index.js';
 // @ts-ignore
 import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
@@ -16,6 +18,12 @@ export interface ClisRequestBuilder extends BaseRequestBuilder<ClisRequestBuilde
      * The probe property
      */
     get probe(): ProbeRequestBuilder;
+    /**
+     * Gets an item from the AgentOwl.api.v1.settings.clis.item collection
+     * @param name Unique identifier of the item
+     * @returns {WithNameItemRequestBuilder}
+     */
+     byName(name: string) : WithNameItemRequestBuilder;
     /**
      * @param requestConfiguration Configuration for the request such as headers, query parameters, and middleware options.
      * @returns {Promise<CliRuntime>}
@@ -36,6 +44,10 @@ export const ClisRequestBuilderUriTemplate = "{+baseurl}/api/v1/settings/clis";
  * Metadata for all the navigation properties in the request builder.
  */
 export const ClisRequestBuilderNavigationMetadata: Record<Exclude<keyof ClisRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    byName: {
+        navigationMetadata: WithNameItemRequestBuilderNavigationMetadata,
+        pathParametersMappings: ["name"],
+    },
     probe: {
         requestsMetadata: ProbeRequestBuilderRequestsMetadata,
     },

@@ -38,6 +38,7 @@ FROM node:24-bookworm-slim AS clis
 # Postinstall scripts run here because argos downloads its platform binary.
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY deploy/clis.txt /stage/clis.txt
+COPY deploy/vendor/ /stage/vendor/
 RUN set -eu; registry=https://bnpm.byted.org; mkdir -p /opt/clis/bin /opt/clis/skills; cd /stage; \
     grep -vE '^\s*(#|$)' clis.txt | while IFS='|' read -r pkg ver digest; do \
       base="${pkg##*/}"; file="/stage/$base-$ver.tgz"; \
@@ -49,7 +50,20 @@ RUN set -eu; registry=https://bnpm.byted.org; mkdir -p /opt/clis/bin /opt/clis/s
         ln -s "$dir/node_modules/.bin/$bin" "/opt/clis/bin/$bin"; done; \
       if [ -d "$dir/node_modules/$pkg/skills" ]; then cp -a "$dir/node_modules/$pkg/skills" "/opt/clis/skills/$base"; fi; \
       rm -f "$file"; \
-    done; rm -rf /stage; npm cache clean --force >/dev/null 2>&1 || true; \
+    done; \
+    if [ -x /stage/vendor/mediakit-cli/mediakit-cli ]; then \
+      base=mediakit-cli; pkg=@volcengine/mediakit-cli; ver=0.2.2; \
+      digest=a1ded355e3879f857b8e2407581d465fbea6e9287e11c1ebbf873a9ed87563e5055106f00f647b0eccebba4f580769e22cd29c4c9cb75b210b987e7d20c70144; \
+      file="/stage/$base-$ver.tgz"; curl -fsSL --proto '=https' --proto-redir '=https' "$registry/$pkg/-/$base-$ver.tgz" -o "$file"; \
+      echo "$digest  $file" | sha512sum -c -; dir="/opt/clis/$base"; mkdir -p "$dir"; \
+      npm install --prefix "$dir" --no-audit --no-fund --omit=dev --ignore-scripts --registry "$registry" -- "$file"; \
+      cp /stage/vendor/mediakit-cli/mediakit-cli "$dir/node_modules/$pkg/bin/mediakit-cli"; chmod 0555 "$dir/node_modules/$pkg/bin/mediakit-cli"; \
+      for bin in $(node -e 'console.log(Object.keys(require(process.argv[1]).bin || {}).join(" "))' "$dir/node_modules/$pkg/package.json"); do \
+        ln -s "$dir/node_modules/.bin/$bin" "/opt/clis/bin/$bin"; done; \
+      if [ -d "$dir/node_modules/$pkg/skills" ]; then cp -a "$dir/node_modules/$pkg/skills" "/opt/clis/skills/$base"; fi; \
+      echo "mediakit-cli installed from deploy/vendor"; \
+    fi; \
+    rm -rf /stage; npm cache clean --force >/dev/null 2>&1 || true; \
     test -x /opt/clis/bin/argos; test -x /opt/clis/bin/cis-cli; test -x /opt/clis/bin/meegle; \
     test -x /opt/clis/bin/dev-cli; test -x /opt/clis/bin/design
 

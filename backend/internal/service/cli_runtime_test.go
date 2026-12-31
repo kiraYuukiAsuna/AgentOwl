@@ -74,8 +74,8 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 		t.Fatalf("expected team login requirement, got %v", err)
 	}
 	_, err = s.runChatCLI(ctx, developer, "meegle", []string{"issue", "list"})
-	if err == nil || !strings.Contains(err.Error(), "单独登录") {
-		t.Fatalf("expected auth hint for login-based CLI, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "完成登录") {
+		t.Fatalf("expected login hint for device-code CLI, got %v", err)
 	}
 	// Mutating commands stay refused even with an auto policy.
 	_, err = s.runChatCLI(ctx, developer, "bytedcli", []string{"tce", "deploy", "x"})
@@ -83,7 +83,7 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 		t.Fatalf("expected read-only refusal, got %v", err)
 	}
 
-	items, err := s.InstalledCLIs(ctx)
+	items, err := s.InstalledCLIs(ctx, admin)
 	if err != nil || len(items) != len(cliSpecs) {
 		t.Fatalf("unexpected CLI listing: %v %v", items, err)
 	}
@@ -104,15 +104,15 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 	}, "team_home_ready": true, "checked_at": "2026-12-31T00:00:00Z"})); err != nil {
 		t.Fatal(err)
 	}
-	items, err = s.InstalledCLIs(ctx)
+	items, err = s.InstalledCLIs(ctx, admin)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, item := range items {
 		switch Str(item, "name") {
 		case "meegle":
-			if Str(item, "status") != "auth_not_configured" || Str(item, "version") != "Meegle CLI 1.0.31" {
-				t.Fatalf("meegle should report auth_not_configured, got %s", Str(item, "status"))
+			if Str(item, "status") != "login_required" || Str(item, "version") != "Meegle CLI 1.0.31" {
+				t.Fatalf("meegle should require its own login, got %s", Str(item, "status"))
 			}
 		case "bytedcli":
 			if Str(item, "status") != "not_installed" {
@@ -128,4 +128,65 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 	if err != nil || Str(settings, "policy_mode") != "auto" {
 		t.Fatalf("unexpected CLI settings: %#v %v", settings, err)
 	}
+}
+
+func TestManageCLIAuthStateTransitions(t *testing.T) {
+	s, admin := testService(t)
+	ctx := context.Background()
+	run := func(name string, body Data) (Data, error) {
+		var out Data
+		var err error
+		mutateTestRaw(t, s, admin, func(tx pgx.Tx) error {
+			out, err = s.ManageCLIAuth(ctx, tx, admin, name, body)
+			return err
+		})
+		return out, err
+	}
+	// meegle needs a host before a device-code login can start.
+	if _, err := run("meegle", Data{"action": "authorize", "expected_version": 0}); err == nil || !strings.Contains(err.Error(), "主机名") {
+		t.Fatalf("expected host validation, got %v", err)
+	}
+	if _, err := run("meegle", Data{"action": "authorize", "host": "bad host!", "expected_version": 0}); err == nil {
+		t.Fatal("expected invalid host to be rejected")
+	}
+	// Stale versions conflict; unknown CLIs and wrong auth kinds are rejected.
+	if _, err := run("meegle", Data{"action": "authorize", "host": "project.feishu.cn", "expected_version": 7}); err != Conflict {
+		t.Fatalf("expected version conflict, got %v", err)
+	}
+	mutateTestRaw(t, s, admin, func(tx pgx.Tx) error {
+		if _, err := s.ManageCLIAuth(ctx, tx, admin, "bytedcli", Data{"action": "authorize"}); err == nil {
+			t.Fatal("bytecloud CLIs must not accept a separate login")
+		}
+		if _, err := s.ManageCLIAuth(ctx, tx, admin, "mediakit-cli", Data{"action": "authorize"}); err == nil {
+			t.Fatal("api-key CLIs must reject authorize")
+		}
+		if _, err := s.ManageCLIAuth(ctx, tx, admin, "mediakit-cli", Data{"action": "save_key", "api_key": "short"}); err == nil {
+			t.Fatal("expected API key validation")
+		}
+		return nil
+	})
+	// A saved API key is sealed, never stored in clear text, and makes the CLI ready.
+	if _, err := run("mediakit-cli", Data{"action": "save_key", "api_key": "mk_test_key_1234567890", "expected_version": 0}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := one(ctx, s.DB, "SELECT data::text AS d FROM system_settings WHERE name=$1", cliAuthSetting("mediakit-cli"))
+	if err != nil || strings.Contains(Str(raw, "d"), "mk_test_key_1234567890") {
+		t.Fatalf("API key must be sealed at rest: %v %s", err, Str(raw, "d"))
+	}
+	home, extra, err := s.cliAuthForRun(ctx, cliSpecs[6])
+	if err != nil || home != "" || extra["MEDIAKIT_API_KEY"] != "mk_test_key_1234567890" {
+		t.Fatalf("expected the saved key to be injected, got home=%q extra=%v err=%v", home, extra, err)
+	}
+	if _, err = run("mediakit-cli", Data{"action": "disconnect", "expected_version": 1}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = s.cliAuthForRun(ctx, cliSpecs[6]); err == nil {
+		t.Fatal("expected disconnected CLI to refuse execution")
+	}
+}
+
+// mutateTestRaw runs a mutation and returns its error instead of failing the test.
+func mutateTestRaw(t *testing.T, s *Service, a Actor, fn func(pgx.Tx) error) {
+	t.Helper()
+	_, _, _ = s.Mutate(context.Background(), a, ID(), ID(), func(tx pgx.Tx) (Data, int, error) { return Data{"ok": true}, 200, fn(tx) })
 }

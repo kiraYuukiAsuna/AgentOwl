@@ -7,5 +7,7 @@
 @bytedance-dev/design-cli|0.11.35|51b07c8d32a88d80c76b987be33507676f5aac987570a1d8a49620e6bc323d3a46942da2f550c45f208312d5ce3cb9bfbf6ee6af976d78701215c8d2140c411b
 @byted/cis-cli|0.67.1|1e911d8b43a0709cd979b1099030636a1a68614cda78ae92a891bb88f9ad927462859c3c3e40c3fddffca8f7caecb653b54cd6454543cb0ee3cfde24484eee92
 @lark-project/meegle|1.0.31|7ea5941fd4331df00925f145017b5687b2df66edf0dcd1a546d1e0062f3761b387ef6409ab6b8c0910e6d5ebfd4f5f1c38889c1157f4605bf01021548cf01b7e
-# mediakit-cli: postinstall downloads from GitHub Releases, which the build host cannot reach; re-enable where github.com is accessible.
+# mediakit-cli: its postinstall downloads from GitHub Releases, so it is installed from a
+# pre-fetched binary instead — run `script/fetch-mediakit.sh` where github.com is reachable.
+# The version below is read by that script; the Dockerfile pins the same version and digest.
 # @volcengine/mediakit-cli|0.2.2|a1ded355e3879f857b8e2407581d465fbea6e9287e11c1ebbf873a9ed87563e5055106f00f647b0eccebba4f580769e22cd29c4c9cb75b210b987e7d20c70144

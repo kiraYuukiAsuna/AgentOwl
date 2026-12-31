@@ -405,6 +405,12 @@ func (s *Server) settingsRoutes(m *http.ServeMux) {
 			return service.Data{"status": "accepted"}, http.StatusAccepted, nil
 		})
 	})
+	m.HandleFunc("POST /api/v1/settings/clis/{name}/auth", func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
+			v, err := s.S.ManageCLIAuth(r.Context(), tx, a, r.PathValue("name"), b)
+			return v, http.StatusAccepted, err
+		})
+	})
 	m.HandleFunc("POST /api/v1/settings/bytedcli", func(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, func(tx pgx.Tx, a service.Actor, b service.Data) (service.Data, int, error) {
 			v, err := s.S.ManageWorkspaceCLI(r.Context(), tx, a, b)
