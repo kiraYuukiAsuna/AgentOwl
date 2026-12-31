@@ -26,8 +26,16 @@ migrate:
 	docker compose --env-file deploy/.env -f deploy/compose.yaml up -d postgres
 	docker compose --env-file deploy/.env -f deploy/compose.yaml run --rm --build migrate
 
+# Plain compose only. Deployments that use bytedcli must use `make up-argos` instead:
+# without the argos overlay the Worker is rebuilt without the CLI, PATH entry and
+# bytedcli-profiles mount, which silently breaks bytedcli in AI chats.
 up:
 	docker compose --env-file deploy/.env -f deploy/compose.yaml up -d --build
+
+# bytedcli deployment: overlay swaps Worker/Runner to the bytedcli build targets and
+# mounts deploy/data/bytedcli-profiles into the Worker (see docs/operations.md §bytedcli).
+up-argos:
+	docker compose --env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml --profile runner up -d --build
 
 down:
 	docker compose --env-file deploy/.env -f deploy/compose.yaml --profile runner down
