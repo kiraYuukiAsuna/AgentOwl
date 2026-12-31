@@ -175,13 +175,13 @@ python3 script/lark_sync.py --chat-id oc_xxx
 
 **LogID**：独立 AI 对话收到单个 LogID 时，将最多 5 个可见的关联问题作为上下文，仍交给同一 Agent 回答。关联问题不是实时日志。
 
-**会话执行 CLI**：使用 bytedcli Compose 覆盖时，Worker 镜像还会按 `deploy/clis.txt`（包名、精确版本、tarball 的 sha512）安装 `dev-cli`、`design`、`argos`、`cis-cli`、`meegle`、`mediakit-cli` 等 CLI 到 `/opt/clis`，并把它们自带的 `SKILL.md` 与 bytedcli 的一起放入 Skills 目录供 `skill` 工具读取。开发者对话中的 Agent 可通过 `run_cli` 工具在 Worker 内以团队账号执行**只读**命令：`bytedcli`、`dev-cli`（无本地凭据时回退到团队账号）、`design`（委托 bytedcli 登录态）和 `argos`（注入团队账号的 ByteCloud JWT）可直接使用；`cis-cli`、`meegle`、`mediakit-cli` 需要各自的设备码登录或 API Key，暂只在「设置 → bytedcli」的「会话可执行的 CLI」面板中展示状态，不开放执行。含创建、删除、部署、登录等写入动词或 `--yes`、`--as` 等跳过确认/切换身份参数的命令一律拒绝，单次执行 30 秒超时、输出截断并脱敏，每次调用写入审计事件 `chat_cli_run`。
+**会话执行 CLI**：使用 bytedcli Compose 覆盖时，Worker 镜像还会按 `deploy/clis.txt`（包名、精确版本、tarball 的 sha512）安装 `dev-cli`、`design`、`argos`、`cis-cli`、`meegle`、`mediakit-cli` 等 CLI 到 `/opt/clis`，并把它们自带的 `SKILL.md` 与 bytedcli 的一起放入 Skills 目录供 `skill` 工具读取。开发者对话中的 Agent 可通过 `run_cli` 工具在 Worker 内执行**只读**命令，凭据按 CLI 分三种：`bytedcli`、`dev-cli`（无本地凭据时回退到团队账号）、`design`（委托 bytedcli 登录态）和 `argos`（注入团队账号的 ByteCloud JWT）复用上方团队登录；`cis-cli`、`meegle` 在「设置 → bytedcli → 会话可执行的 CLI」面板中各自做设备码登录（点「登录」→ 打开官方授权页 → 「我已授权，检查登录」；`meegle` 需先填写主机名），凭据保存在仅 Worker 挂载的 `deploy/data/cli-profiles/<profile>`（权限 `0700`）；`mediakit-cli` 在同一面板录入 API Key，密文存库、执行时以环境变量注入。含创建、删除、部署、登录等写入动词或 `--yes`、`--as` 等跳过确认/切换身份参数的命令一律拒绝，单次执行 30 秒超时、输出截断并脱敏，每次调用写入审计事件 `chat_cli_run`。Worker 每小时（或点击「重新检测」）上报各 CLI 的安装版本与团队目录可用性，API 据此计算面板状态。
 
 该工具受审批策略「会话执行 CLI」（`chat_cli`）控制：自动批准才允许执行，人工审批或禁止执行时工具直接拒绝并提示联系管理员；未配置规则时按默认的人工审批处理，即不可执行。管理员可在「设置 → 审批策略」新建该类型规则。
 
 飞书、GitHub、工单、回复和开发任务不再按 LogID 自动查日志。历史记录和已保存的密钥密文不删除；应用不再读取旧日志配置，诊断缓存到期清理。依赖旧日志证据的待执行回复和步骤须重新生成。
 
-**部署**：Worker 使用 `@bytedance-dev/bytedcli@0.223.0` 及 `deploy/clis.txt` 中固定的其他 CLI（构建时需要访问 bnpm.byted.org；`argos` 的二进制来自 cdn-tos.bytedance.net，`mediakit-cli` 的二进制来自 GitHub Releases，网络不通时请先从 `clis.txt` 移除该行）；Runner 的覆盖镜像仅复制同一套 Skill 文档，不复制 CLI 和团队凭据。升级使用 `make up-argos`（即 `--env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml`）；启用了 Runner 的环境也需一并更新 `runner-controller`，否则运行中的旧镜像不会获得新工具目录。升级 CLI 版本时同时更新 `deploy/clis.txt` 中的版本与摘要，以及 `backend/internal/service/cli_runtime.go` 中的版本登记。
+**部署**：Worker 使用 `@bytedance-dev/bytedcli@0.223.0` 及 `deploy/clis.txt` 中固定的其他 CLI（构建时需要访问 bnpm.byted.org；`argos` 的二进制来自 cdn-tos.bytedance.net）；Runner 的覆盖镜像仅复制同一套 Skill 文档，不复制 CLI 和团队凭据。`mediakit-cli` 的二进制来自 GitHub Releases：在能访问 GitHub 的机器上运行 `script/fetch-mediakit.sh`，把校验过的二进制放到 `deploy/vendor/mediakit-cli/`（不提交），Dockerfile 检测到后才安装。启动前确保 `deploy/data/cli-profiles` 与 `bytedcli-profiles` 同属主、权限 `0700`。升级使用 `make up-argos`（即 `--env-file deploy/.env -f deploy/compose.yaml -f deploy/compose.argos.yaml`）；启用了 Runner 的环境也需一并更新 `runner-controller`，否则运行中的旧镜像不会获得新工具目录。升级 CLI 版本时同时更新 `deploy/clis.txt` 中的版本与摘要，以及 `backend/internal/service/cli_runtime.go` 中的版本登记。
 
 ## 5. 模型与任务执行
 

@@ -35,7 +35,7 @@ var cliSpecs = []cliSpec{
 	{"argos", "argos", "1.0.89", "bytecloud_jwt", "Argos SRE CLI：日志与监控查询（注入团队账号的 ByteCloud JWT）", map[string]string{"ARGOS_NON_INTERACTIVE_AUTH": "1", "ARGOS_SKIP_UPDATE_CHECK": "1"}},
 	{"cis-cli", "cis-cli", "0.67.1", "device_code", "CIS Skill CLI 平台（飞书设备码登录，在设置页完成）", map[string]string{"CREDSTORE_BACKEND": "file"}},
 	{"meegle", "meegle", "1.0.31", "device_code", "Meegle（飞书项目）CLI（设备码登录，需填写主机名）", map[string]string{"MEEGLE_NO_UPDATE_CHECK": "1"}},
-	{"mediakit-cli", "mediakit-cli", "0.2.2", "api_key", "MediaKit 媒体处理 CLI（API Key，在设置页录入）", map[string]string{"MEDIAKIT_DISABLE_UPDATE_CHECK": "1"}},
+	{"mediakit-cli", "mediakit-cli", "0.2.2", "api_key", "MediaKit 媒体处理 CLI（API Key，在设置页录入）", map[string]string{"MEDIAKIT_DISABLE_UPDATE_CHECK": "true"}},
 	{"lark-cli", "lark-cli", "", "lark", "飞书 / Lark CLI（消息归档由工作区 lark-cli 授权驱动，暂不开放给会话执行）", nil},
 }
 
@@ -141,7 +141,9 @@ func (s *Service) InstalledCLIs(ctx context.Context, actor Actor) ([]Data, error
 			item["auth_version"] = Num(auth, "version")
 			if Str(auth, "status") != "ready" {
 				item["status"] = "login_required"
-				if spec.Auth == "api_key" {
+				if Str(auth, "detail") != "" {
+					item["detail"] = Str(auth, "detail")
+				} else if spec.Auth == "api_key" {
 					item["detail"] = "请管理员在下方填写 API Key"
 				} else {
 					item["detail"] = "请管理员在下方完成设备码登录"
