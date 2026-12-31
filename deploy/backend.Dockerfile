@@ -57,7 +57,7 @@ RUN set -eu; registry=https://bnpm.byted.org; mkdir -p /opt/clis/bin /opt/clis/s
       file="/stage/$base-$ver.tgz"; curl -fsSL --proto '=https' --proto-redir '=https' "$registry/$pkg/-/$base-$ver.tgz" -o "$file"; \
       echo "$digest  $file" | sha512sum -c -; dir="/opt/clis/$base"; mkdir -p "$dir"; \
       npm install --prefix "$dir" --no-audit --no-fund --omit=dev --ignore-scripts --registry "$registry" -- "$file"; \
-      cp /stage/vendor/mediakit-cli/mediakit-cli "$dir/node_modules/$pkg/bin/mediakit-cli"; chmod 0555 "$dir/node_modules/$pkg/bin/mediakit-cli"; \
+      mkdir -p "$dir/node_modules/$pkg/bin"; cp /stage/vendor/mediakit-cli/mediakit-cli "$dir/node_modules/$pkg/bin/mediakit-cli"; chmod 0555 "$dir/node_modules/$pkg/bin/mediakit-cli"; \
       for bin in $(node -e 'console.log(Object.keys(require(process.argv[1]).bin || {}).join(" "))' "$dir/node_modules/$pkg/package.json"); do \
         ln -s "$dir/node_modules/.bin/$bin" "/opt/clis/bin/$bin"; done; \
       if [ -d "$dir/node_modules/$pkg/skills" ]; then cp -a "$dir/node_modules/$pkg/skills" "/opt/clis/skills/$base"; fi; \

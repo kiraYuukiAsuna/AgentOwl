@@ -29,11 +29,16 @@ const (
 )
 
 var (
-	cliVerificationURL = regexp.MustCompile(`https?://[^\s"'<>]+`)
-	cliHostPattern     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,199}$`)
-	cliAPIKeyPattern   = regexp.MustCompile(`^[A-Za-z0-9._-]{8,256}$`)
-	cliAuthProcesses   sync.Map // profile id -> *exec.Cmd (detached device-code logins)
+	cliVerificationURL  = regexp.MustCompile(`https?://[^\s"'<>]+`)
+	cliHostPattern      = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,199}$`)
+	cliAPIKeyPattern    = regexp.MustCompile(`^[A-Za-z0-9._-]{8,256}$`)
+	cliAuthProcessStore sync.Map // profile id -> cliAuthProcess (detached device-code logins)
 )
+
+type cliAuthProcess struct {
+	cmd  *exec.Cmd
+	done chan struct{}
+}
 
 func cliAuthSetting(name string) string { return cliAuthPrefix + name }
 
@@ -180,8 +185,8 @@ func (s *Service) cliAuthJob(ctx context.Context, payload Data) error {
 		}
 		home := s.cliProfileHome(profile)
 		if action == "forget" {
-			if cmd, loaded := cliAuthProcesses.LoadAndDelete(profile); loaded {
-				_ = cmd.(*exec.Cmd).Process.Kill()
+			if p, loaded := cliAuthProcessStore.LoadAndDelete(profile); loaded {
+				_ = p.(cliAuthProcess).cmd.Process.Kill()
 			}
 			if Str(st, "profile") == profile && !contains([]string{"failed", "expired"}, Str(st, "status")) {
 				return nil
@@ -303,28 +308,29 @@ func (s *Service) cliAuthStart(ctx context.Context, tx pgx.Tx, spec cliSpec, st 
 			logFile.Close()
 			return fail("无法启动登录进程")
 		}
-		cliAuthProcesses.Store(profile, cmd)
-		go func() { _ = cmd.Wait(); logFile.Close() }()
+		done := make(chan struct{})
+		cliAuthProcessStore.Store(profile, cliAuthProcess{cmd: cmd, done: done})
+		go func() { _ = cmd.Wait(); logFile.Close(); close(done) }()
 		deadline := time.Now().Add(cliLoginGracePeriod)
+	wait:
 		for time.Now().Before(deadline) {
 			select {
 			case <-ctx.Done():
 				return ctx.Err()
+			case <-done:
+				break wait
 			case <-time.After(time.Second):
 			}
 			if raw, err := os.ReadFile(logPath); err == nil {
 				if m := cliVerificationURL.FindString(string(raw)); m != "" {
 					link = m
-					break
+					break wait
 				}
-			}
-			if cmd.ProcessState != nil && cmd.ProcessState.Exited() {
-				break
 			}
 		}
 		if link == "" {
 			_ = cmd.Process.Kill()
-			cliAuthProcesses.Delete(profile)
+			cliAuthProcessStore.Delete(profile)
 			raw, _ := os.ReadFile(logPath)
 			detail := boundedText(strings.TrimSpace(string(raw)), 160)
 			if detail == "" {
@@ -378,8 +384,12 @@ func (s *Service) cliAuthCheck(ctx context.Context, tx pgx.Tx, spec cliSpec, st 
 	case "meegle":
 		authenticated, account := s.cliAuthVerify(spec, home, work)
 		if !authenticated {
-			if cmd, loaded := cliAuthProcesses.Load(profile); loaded && cmd.(*exec.Cmd).ProcessState != nil {
-				return fail("登录进程已结束但未完成授权，请重新发起登录")
+			if p, loaded := cliAuthProcessStore.Load(profile); loaded {
+				select {
+				case <-p.(cliAuthProcess).done:
+					return fail("登录进程已结束但未完成授权，请重新发起登录")
+				default:
+				}
 			}
 			st["status"] = "waiting"
 			return storeCLIAuth(ctx, tx, name, st)
