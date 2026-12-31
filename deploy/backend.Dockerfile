@@ -32,11 +32,6 @@ RUN set -eu; base='https://bnpm.byted.org/@bytedance-dev'; mkdir -p /out/bytedcl
     echo "$digest  /tmp/rpc.tgz" | sha512sum -c -; \
     tar -xOzf /tmp/rpc.tgz package/bin/bytecloud-auth-rpc > /out/bytedcli/bin/bytecloud-auth-rpc; chmod 0555 /out/bytedcli/bin/bytecloud-auth-rpc
 
-FROM runner-controller AS bytedcli-runner
-COPY --from=bytedcli-bin /out/bytedcli/skills /opt/skills/bytedcli
-COPY --from=clis /opt/clis/skills /opt/skills/
-ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/skills
-
 FROM node:24-bookworm-slim AS clis
 # Extra CLIs the AI chat may execute (deploy/clis.txt: package|version|sha512). Each
 # tarball is verified before npm sees it; dependencies resolve from bnpm at build time.
@@ -57,6 +52,11 @@ RUN set -eu; registry=https://bnpm.byted.org; mkdir -p /opt/clis/bin /opt/clis/s
     done; rm -rf /stage; npm cache clean --force >/dev/null 2>&1 || true; \
     test -x /opt/clis/bin/argos; test -x /opt/clis/bin/cis-cli; test -x /opt/clis/bin/meegle; \
     test -x /opt/clis/bin/dev-cli; test -x /opt/clis/bin/design
+
+FROM runner-controller AS bytedcli-runner
+COPY --from=bytedcli-bin /out/bytedcli/skills /opt/skills/bytedcli
+COPY --from=clis /opt/clis/skills /opt/skills/
+ENV AGENTOWL_CHAT_SKILLS_DIR=/opt/skills
 
 FROM node:24-bookworm-slim AS bytedcli-worker
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
