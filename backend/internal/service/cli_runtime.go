@@ -316,26 +316,57 @@ func (s *Service) runChatCLI(ctx context.Context, a Actor, name string, args []s
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir, cmd.Env = work, env
-	raw, runErr := cmd.CombinedOutput()
-	if len(raw) > cliOutputLimit {
-		raw = append(raw[:cliOutputLimit], []byte("\n[输出已截断]")...)
+	// Drain the child through a capped buffer so a chatty command cannot grow the Worker's memory.
+	captured := &cappedBuffer{limit: cliOutputLimit}
+	cmd.Stdout, cmd.Stderr = captured, captured
+	runErr := cmd.Run()
+	raw := captured.bytes()
+	if captured.truncated {
+		raw = append(raw, []byte("\n[输出已截断]")...)
 	}
-	out := integration.Redact(string(raw))
+	text := integration.Redact(string(raw))
 	if runErr != nil {
 		var exit *exec.ExitError
 		if errors.As(runErr, &exit) {
-			out = strings.TrimSpace(out + "\n[退出码 " + fmt.Sprint(exit.ExitCode()) + "]")
+			text = strings.TrimSpace(text + "\n[退出码 " + fmt.Sprint(exit.ExitCode()) + "]")
 		} else {
-			out = strings.TrimSpace(out + "\n[执行失败：" + runErr.Error() + "]")
+			text = strings.TrimSpace(text + "\n[执行失败：" + runErr.Error() + "]")
 		}
 	}
 	detail := JSON(Data{"cli": name, "args": args, "ok": runErr == nil})
-	_ = s.transaction(ctx, func(tx pgx.Tx) error { return audit(ctx, tx, a, "chat_cli_run", "clis", name, string(detail)) })
-	if strings.TrimSpace(out) == "" {
+	// Audit with a fresh context so timed-out runs are recorded too.
+	auditCtx, auditCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer auditCancel()
+	_ = s.transaction(auditCtx, func(tx pgx.Tx) error { return audit(auditCtx, tx, a, "chat_cli_run", "clis", name, string(detail)) })
+	if strings.TrimSpace(text) == "" {
 		return "（命令已执行，无输出）", nil
 	}
-	return out, nil
+	return text, nil
 }
+
+// cappedBuffer keeps at most limit bytes and swallows the rest, still reporting every
+// write as consumed so the child keeps draining instead of blocking on a full pipe.
+type cappedBuffer struct {
+	data      []byte
+	limit     int
+	truncated bool
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if remain := b.limit - len(b.data); remain > 0 {
+		if len(p) > remain {
+			b.data = append(b.data, p[:remain]...)
+			b.truncated = true
+		} else {
+			b.data = append(b.data, p...)
+		}
+	} else if len(p) > 0 {
+		b.truncated = true
+	}
+	return len(p), nil
+}
+
+func (b *cappedBuffer) bytes() []byte { return b.data }
 
 // teamHomeReady returns the 0700 profile directory of the logged-in team account.
 func (s *Service) teamHomeReady(ctx context.Context) (string, error) {

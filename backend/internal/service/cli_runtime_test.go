@@ -221,3 +221,15 @@ func mustProfile(t *testing.T, s *Service, name string) string {
 	}
 	return Str(st, "profile")
 }
+
+func TestCappedBufferDropsOverflowWithoutBlocking(t *testing.T) {
+	b := &cappedBuffer{limit: 8}
+	for _, chunk := range [][]byte{[]byte("123456"), []byte("789"), []byte("0123"), nil} {
+		if n, err := b.Write(chunk); err != nil || n != len(chunk) {
+			t.Fatalf("write must consume everything: n=%d err=%v", n, err)
+		}
+	}
+	if string(b.bytes()) != "12345678" || !b.truncated {
+		t.Fatalf("expected the first 8 bytes and the truncated flag, got %q %v", b.bytes(), b.truncated)
+	}
+}

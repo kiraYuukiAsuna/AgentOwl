@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -171,33 +172,54 @@ func (s *Service) ManageCLIAuth(ctx context.Context, tx pgx.Tx, a Actor, name st
 	return Data{"status": "accepted"}, audit(ctx, tx, a, "cli_auth_"+action, "clis", name, "")
 }
 
-// cliAuthJob runs in the Worker: start or continue a device-code login, or forget a profile.
+// cliAuthJob runs in the Worker: start or continue a device-code login, or forget a
+// profile. External commands never run inside a transaction: state is read and written
+// in short transactions around them, so an admin can still disconnect while a login
+// is waiting for its verification link.
 func (s *Service) cliAuthJob(ctx context.Context, payload Data) error {
 	name, action, profile := Str(payload, "cli"), Str(payload, "action"), Str(payload, "profile")
 	spec, ok := cliSpecByName(name)
 	if !ok || !validID(profile) {
 		return Forbidden
 	}
-	return s.transaction(ctx, func(tx pgx.Tx) error {
-		st, err := cliAuthRow(ctx, tx, name, true)
-		if err != nil {
-			return err
-		}
-		home := s.cliProfileHome(profile)
-		if action == "forget" {
-			if p, loaded := cliAuthProcessStore.LoadAndDelete(profile); loaded {
-				_ = p.(cliAuthProcess).cmd.Process.Kill()
+	home := s.cliProfileHome(profile)
+	if action == "forget" {
+		cliAuthStopProcess(profile)
+		return s.transaction(ctx, func(tx pgx.Tx) error {
+			st, err := cliAuthRow(ctx, tx, name, true)
+			if err != nil {
+				return err
 			}
 			if Str(st, "profile") == profile && !contains([]string{"failed", "expired"}, Str(st, "status")) {
 				return nil
 			}
 			return os.RemoveAll(home)
+		})
+	}
+	// Claim the action under the row lock, then release the lock before doing real work.
+	var claimed Data
+	err := s.transaction(ctx, func(tx pgx.Tx) error {
+		st, err := cliAuthRow(ctx, tx, name, true)
+		if err != nil || Str(st, "profile") != profile {
+			return err
 		}
-		if Str(st, "profile") != profile {
+		if action == "expire" {
+			if cliAuthPending(st) && Num(st, "expires") <= time.Now().Unix() {
+				cliAuthStopProcess(profile)
+				st["status"], st["detail"] = "expired", "授权已过期，请重新发起登录"
+				delete(st, "sealed_link")
+				delete(st, "sealed_resume")
+				if err := enqueue(ctx, tx, "cli_auth", "cli-forget:"+profile, Data{"cli": name, "action": "forget", "profile": profile}, 0); err != nil {
+					return err
+				}
+				claimed = st
+				return storeCLIAuth(ctx, tx, name, st)
+			}
 			return nil
 		}
-		fail := func(reason string) error {
-			st["status"], st["detail"] = "failed", reason
+		if cliAuthPending(st) && Num(st, "expires") <= time.Now().Unix() {
+			cliAuthStopProcess(profile)
+			st["status"], st["detail"] = "expired", "授权已过期，请重新发起登录"
 			delete(st, "sealed_link")
 			delete(st, "sealed_resume")
 			if err := enqueue(ctx, tx, "cli_auth", "cli-forget:"+profile, Data{"cli": name, "action": "forget", "profile": profile}, 0); err != nil {
@@ -205,52 +227,103 @@ func (s *Service) cliAuthJob(ctx context.Context, payload Data) error {
 			}
 			return storeCLIAuth(ctx, tx, name, st)
 		}
-		if cliAuthPending(st) && Num(st, "expires") <= time.Now().Unix() {
-			st["status"], st["detail"] = "expired", "授权已过期，请重新发起登录"
-			delete(st, "sealed_link")
-			delete(st, "sealed_resume")
-			return storeCLIAuth(ctx, tx, name, st)
+		var admin bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM principals WHERE id=$1 AND active AND (role='admin' OR 'admin'=ANY(roles)))`, Str(st, "initiator")).Scan(&admin); err != nil {
+			return err
 		}
-		if action == "expire" {
+		if !admin {
+			return s.cliAuthFail(ctx, tx, name, st, profile, "发起登录的管理员权限已失效")
+		}
+		expected := map[string]string{"authorize": "starting", "check": "checking", "poll": "starting"}[action]
+		if expected == "" || Str(st, "status") != expected {
 			return nil
 		}
-		if cliAuthPending(st) {
-			var admin bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM principals WHERE id=$1 AND active AND (role='admin' OR 'admin'=ANY(roles)))`, Str(st, "initiator")).Scan(&admin); err != nil {
-				return err
-			}
-			if !admin {
-				return fail("发起登录的管理员权限已失效")
-			}
-		}
-		work, err := os.MkdirTemp("", "agentowl-cli-auth-")
+		claimed = st
+		return nil
+	})
+	if err != nil || claimed == nil {
+		return err
+	}
+	st := claimed
+	work, err := os.MkdirTemp("", "agentowl-cli-auth-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	if err := os.MkdirAll(home, 0700); err != nil {
+		return s.cliAuthFinish(ctx, name, st, profile, nil, errors.New("Worker 登录目录不可写"))
+	}
+	update, runErr := s.cliAuthStep(ctx, spec, st, home, work, profile, action)
+	return s.cliAuthFinish(ctx, name, st, profile, update, runErr)
+}
+
+// cliAuthStep performs the external part of an action and returns the state update to
+// persist. A non-nil error marks the login as failed with that message.
+func (s *Service) cliAuthStep(ctx context.Context, spec cliSpec, st Data, home, work, profile, action string) (func(Data) error, error) {
+	if action == "check" {
+		return s.cliAuthCheck(ctx, spec, st, home, work, profile)
+	}
+	if spec.Name != "meegle" && action == "poll" {
+		return nil, Forbidden
+	}
+	return s.cliAuthStart(ctx, spec, st, home, work, profile, action)
+}
+
+// cliAuthFinish re-checks that the login is still the current pending one before
+// applying an update; a disconnect that happened meanwhile wins.
+func (s *Service) cliAuthFinish(ctx context.Context, name string, st Data, profile string, update func(Data) error, runErr error) error {
+	return s.transaction(ctx, func(tx pgx.Tx) error {
+		current, err := cliAuthRow(ctx, tx, name, true)
 		if err != nil {
 			return err
 		}
-		defer os.RemoveAll(work)
-		switch action {
-		case "authorize":
-			if Str(st, "status") != "starting" {
-				return nil
-			}
-			if err := os.MkdirAll(home, 0700); err != nil {
-				return fail("Worker 登录目录不可写")
-			}
-			return s.cliAuthStart(ctx, tx, spec, st, home, work, name, profile, fail)
-		case "check":
-			if Str(st, "status") != "checking" {
-				return nil
-			}
-			return s.cliAuthCheck(ctx, tx, spec, st, home, work, name, profile, fail)
-		default:
-			return Forbidden
+		if Str(current, "profile") != profile || !cliAuthPending(current) {
+			cliAuthStopProcess(profile)
+			return nil
 		}
+		if runErr != nil {
+			return s.cliAuthFail(ctx, tx, name, current, profile, runErr.Error())
+		}
+		if update == nil {
+			return nil
+		}
+		next := Data{}
+		for k, v := range current {
+			next[k] = v
+		}
+		if err := update(next); err != nil {
+			return s.cliAuthFail(ctx, tx, name, current, profile, err.Error())
+		}
+		if Num(next, "poll_in") > 0 {
+			if err := enqueue(ctx, tx, "cli_auth", fmt.Sprintf("cli-poll:%s:%d", profile, Num(next, "poll_in")), Data{"cli": name, "action": "poll", "profile": profile}, time.Duration(Num(next, "poll_in"))*time.Second); err != nil {
+				return err
+			}
+			delete(next, "poll_in")
+		}
+		return storeCLIAuth(ctx, tx, name, next)
 	})
 }
 
-func (s *Service) cliAuthStart(ctx context.Context, tx pgx.Tx, spec cliSpec, st Data, home, work, name, profile string, fail func(string) error) error {
-	var link string
-	var resume []string
+// cliAuthFail records a failed login, drops its secrets and schedules profile cleanup.
+func (s *Service) cliAuthFail(ctx context.Context, tx pgx.Tx, name string, st Data, profile, reason string) error {
+	cliAuthStopProcess(profile)
+	st["status"], st["detail"] = "failed", boundedText(reason, 200)
+	delete(st, "sealed_link")
+	delete(st, "sealed_resume")
+	if err := enqueue(ctx, tx, "cli_auth", "cli-forget:"+profile, Data{"cli": name, "action": "forget", "profile": profile}, 0); err != nil {
+		return err
+	}
+	return storeCLIAuth(ctx, tx, name, st)
+}
+
+func cliAuthStopProcess(profile string) {
+	if p, loaded := cliAuthProcessStore.LoadAndDelete(profile); loaded {
+		_ = p.(cliAuthProcess).cmd.Process.Kill()
+	}
+}
+
+func (s *Service) cliAuthStart(ctx context.Context, spec cliSpec, st Data, home, work, profile, action string) (func(Data) error, error) {
+	profile_ := profile
 	switch spec.Name {
 	case "cis-cli":
 		ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
@@ -266,9 +339,10 @@ func (s *Service) cliAuthStart(ctx context.Context, tx pgx.Tx, spec cliSpec, st 
 			if result.Error.Message != "" {
 				msg = boundedText(result.Error.Message, 120)
 			}
-			return fail(msg)
+			return nil, errors.New(msg)
 		}
-		link = Str(result.Data, "verification_uri_complete")
+		link := Str(result.Data, "verification_uri_complete")
+		var resume []string
 		if args, ok := result.Data["resume_argv"].([]any); ok {
 			for _, a := range args {
 				if text, ok := a.(string); ok {
@@ -277,143 +351,148 @@ func (s *Service) cliAuthStart(ctx context.Context, tx pgx.Tx, spec cliSpec, st 
 			}
 		}
 		if link == "" || len(resume) == 0 {
-			return fail("认证服务未返回授权链接，请稍后重试")
+			return nil, errors.New("认证服务未返回授权链接，请稍后重试")
 		}
-		sealedResume, err := s.Vault.Seal(JSON(resume), []byte("cli-resume:"+profile))
+		sealedResume, err := s.Vault.Seal(JSON(resume), []byte("cli-resume:"+profile_))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		st["sealed_resume"] = sealedResume
+		if !cliValidVerificationURL(link) {
+			return nil, errors.New("授权链接无效，请重新发起登录")
+		}
+		sealed, err := s.Vault.Seal([]byte(link), []byte("cli-link:"+profile_))
+		if err != nil {
+			return nil, err
+		}
+		return func(next Data) error {
+			next["sealed_resume"], next["sealed_link"], next["status"] = sealedResume, sealed, "waiting"
+			delete(next, "detail")
+			return nil
+		}, nil
 	case "meegle":
-		// The login prints a verification URL and then polls until the admin authorizes;
-		// keep it running in the background and surface the URL once it appears.
-		logPath := filepath.Join(home, "device-login.log")
-		logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
-		if err != nil {
-			return fail("Worker 登录目录不可写")
-		}
-		bin, err := exec.LookPath(spec.Bin)
-		if err != nil {
-			logFile.Close()
-			return fail("该 CLI 未安装在 Worker 镜像中")
-		}
-		path := "/opt/clis/bin:/opt/bytedcli/bin:/usr/local/bin:/usr/bin:/bin"
-		if node, err := exec.LookPath("node"); err == nil {
-			path = filepath.Dir(node) + ":" + path
-		}
-		cmd := exec.Command(bin, append([]string{"auth", "login", "--device-code"}, "--host", Str(st, "host"))...)
-		cmd.Dir, cmd.Stdout, cmd.Stderr = work, logFile, logFile
-		cmd.Env = append([]string{"HOME=" + home, "TMPDIR=" + work, "CI=1", "LANG=C.UTF-8", "PATH=" + path}, envPairs(spec.Env)...)
-		if err := cmd.Start(); err != nil {
-			logFile.Close()
-			return fail("无法启动登录进程")
-		}
-		done := make(chan struct{})
-		cliAuthProcessStore.Store(profile, cliAuthProcess{cmd: cmd, done: done})
-		go func() { _ = cmd.Wait(); logFile.Close(); close(done) }()
-		deadline := time.Now().Add(cliLoginGracePeriod)
-	wait:
-		for time.Now().Before(deadline) {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-done:
-				break wait
-			case <-time.After(time.Second):
+		// The login prints a verification URL and then polls until the admin authorizes.
+		// The process is started once; authorize/poll jobs only look for the URL.
+		if action == "authorize" {
+			logPath := filepath.Join(home, "device-login.log")
+			logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+			if err != nil {
+				return nil, errors.New("Worker 登录目录不可写")
 			}
-			if raw, err := os.ReadFile(logPath); err == nil {
-				if m := cliVerificationURL.FindString(string(raw)); m != "" {
-					link = m
-					break wait
+			bin, err := exec.LookPath(spec.Bin)
+			if err != nil {
+				logFile.Close()
+				return nil, errors.New("该 CLI 未安装在 Worker 镜像中")
+			}
+			path := "/opt/clis/bin:/opt/bytedcli/bin:/usr/local/bin:/usr/bin:/bin"
+			if node, err := exec.LookPath("node"); err == nil {
+				path = filepath.Dir(node) + ":" + path
+			}
+			cmd := exec.Command(bin, "auth", "login", "--device-code", "--host", Str(st, "host"))
+			cmd.Dir, cmd.Stdout, cmd.Stderr = work, logFile, logFile
+			cmd.Env = append([]string{"HOME=" + home, "TMPDIR=" + work, "CI=1", "LANG=C.UTF-8", "PATH=" + path}, envPairs(spec.Env)...)
+			if err := cmd.Start(); err != nil {
+				logFile.Close()
+				return nil, errors.New("无法启动登录进程")
+			}
+			done := make(chan struct{})
+			cliAuthProcessStore.Store(profile, cliAuthProcess{cmd: cmd, done: done})
+			go func() { _ = cmd.Wait(); logFile.Close(); close(done) }()
+		}
+		p, running := cliAuthProcessStore.Load(profile)
+		if !running {
+			return nil, errors.New("登录进程已结束，请重新发起登录")
+		}
+		done := p.(cliAuthProcess).done
+		deadline := time.Now().Add(20 * time.Second)
+		for time.Now().Before(deadline) {
+			if raw, err := os.ReadFile(filepath.Join(home, "device-login.log")); err == nil {
+				if link := cliVerificationURL.FindString(string(raw)); link != "" {
+					if !cliValidVerificationURL(link) {
+						return nil, errors.New("授权链接无效，请重新发起登录")
+					}
+					sealed, err := s.Vault.Seal([]byte(link), []byte("cli-link:"+profile))
+					if err != nil {
+						return nil, err
+					}
+					return func(next Data) error {
+						next["sealed_link"], next["status"] = sealed, "waiting"
+						delete(next, "detail")
+						return nil
+					}, nil
 				}
 			}
-		}
-		if link == "" {
-			_ = cmd.Process.Kill()
-			cliAuthProcessStore.Delete(profile)
-			raw, _ := os.ReadFile(logPath)
-			detail := boundedText(strings.TrimSpace(string(raw)), 160)
-			if detail == "" {
-				detail = "未取得授权链接，请重新发起登录"
+			select {
+			case <-done:
+				raw, _ := os.ReadFile(filepath.Join(home, "device-login.log"))
+				detail := boundedText(strings.TrimSpace(string(raw)), 160)
+				if detail == "" {
+					detail = "未取得授权链接，请重新发起登录"
+				}
+				return nil, errors.New(detail)
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Second):
 			}
-			return fail(detail)
 		}
-	default:
-		return Forbidden
+		// Still waiting for the CLI to print its link: keep starting and look again shortly.
+		return func(next Data) error { next["poll_in"] = int64(5); return nil }, nil
 	}
-	if !cliValidVerificationURL(link) {
-		return fail("授权链接无效，请重新发起登录")
-	}
-	sealed, err := s.Vault.Seal([]byte(link), []byte("cli-link:"+profile))
-	if err != nil {
-		return err
-	}
-	st["sealed_link"], st["status"] = sealed, "waiting"
-	delete(st, "detail")
-	return storeCLIAuth(ctx, tx, name, st)
+	return nil, Forbidden
 }
 
+// Device-code verification pages are always served over TLS.
 func cliValidVerificationURL(raw string) bool {
-	for _, prefix := range []string{"https://", "http://"} {
-		if strings.HasPrefix(raw, prefix) {
-			return !strings.ContainsAny(raw, " \t\n\r\"'<>") && len(raw) <= 4096
-		}
-	}
-	return false
+	return strings.HasPrefix(raw, "https://") && !strings.ContainsAny(raw, " \t\n\r\"'<>") && len(raw) <= 4096
 }
 
-func (s *Service) cliAuthCheck(ctx context.Context, tx pgx.Tx, spec cliSpec, st Data, home, work, name, profile string, fail func(string) error) error {
+func (s *Service) cliAuthCheck(ctx context.Context, spec cliSpec, st Data, home, work, profile string) (func(Data) error, error) {
+	authenticated, account := false, ""
 	switch spec.Name {
 	case "cis-cli":
 		resumeJSON, err := s.Vault.Open(Str(st, "sealed_resume"), []byte("cli-resume:"+profile))
-		if err != nil {
-			return fail("登录会话已失效，请重新发起登录")
-		}
 		var resume []string
-		if json.Unmarshal(resumeJSON, &resume) != nil || len(resume) == 0 {
-			return fail("登录会话已失效，请重新发起登录")
+		if err != nil || json.Unmarshal(resumeJSON, &resume) != nil || len(resume) == 0 {
+			return nil, errors.New("登录会话已失效，请重新发起登录")
 		}
 		ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 		defer cancel()
 		// The resumed device-code poll blocks until the admin authorizes or the flow times out.
 		_, _ = cliCommand(ctx, spec, home, work, resume...)
-		if authenticated, _ := s.cliAuthVerify(spec, home, work); !authenticated {
-			st["status"] = "waiting"
-			return storeCLIAuth(ctx, tx, name, st)
-		}
+		authenticated, _ = s.cliAuthVerify(ctx, spec, home, work)
+		account = Str(st, "account")
 	case "meegle":
-		authenticated, account := s.cliAuthVerify(spec, home, work)
+		authenticated, account = s.cliAuthVerify(ctx, spec, home, work)
 		if !authenticated {
 			if p, loaded := cliAuthProcessStore.Load(profile); loaded {
 				select {
 				case <-p.(cliAuthProcess).done:
-					return fail("登录进程已结束但未完成授权，请重新发起登录")
+					return nil, errors.New("登录进程已结束但未完成授权，请重新发起登录")
 				default:
 				}
 			}
-			st["status"] = "waiting"
-			return storeCLIAuth(ctx, tx, name, st)
 		}
-		st["account"] = account
 	default:
-		return Forbidden
+		return nil, Forbidden
 	}
-	if account := Str(st, "account"); account == "" {
-		if _, account := s.cliAuthVerify(spec, home, work); account != "" {
-			st["account"] = account
-		}
+	if !authenticated {
+		return func(next Data) error { next["status"] = "waiting"; return nil }, nil
 	}
-	st["status"] = "ready"
-	delete(st, "sealed_link")
-	delete(st, "sealed_resume")
-	delete(st, "detail")
-	return storeCLIAuth(ctx, tx, name, st)
+	if account == "" {
+		_, account = s.cliAuthVerify(ctx, spec, home, work)
+	}
+	return func(next Data) error {
+		next["status"], next["account"] = "ready", account
+		delete(next, "sealed_link")
+		delete(next, "sealed_resume")
+		delete(next, "detail")
+		return nil
+	}, nil
 }
 
 // cliAuthVerify reports whether the CLI's own status command confirms a login, plus an
 // account label when available.
-func (s *Service) cliAuthVerify(spec cliSpec, home, work string) (bool, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+func (s *Service) cliAuthVerify(ctx context.Context, spec cliSpec, home, work string) (bool, string) {
+	ctx, cancel := context.WithTimeout(ctx, 40*time.Second)
 	defer cancel()
 	switch spec.Name {
 	case "cis-cli":
