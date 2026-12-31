@@ -195,13 +195,6 @@ func (s *Service) SaveConfig(ctx context.Context, tx pgx.Tx, a Actor, kind, id s
 				delete(old, "bot_removed")
 			} else if !create {
 				old["lark_sync_identity"] = larkSyncIdentity(previous)
-				// Restore a legacy paused group only on explicit opt-in, preserving the other setting.
-				optIn := Bool(b, "lark_events_enabled") || Str(b, "lark_reply_identity") == "bot"
-				if optIn && b["enabled"] == nil && !Bool(previous, "enabled") && !Bool(previous, "bot_removed") {
-					old["enabled"] = true
-					old["lark_events_enabled"] = Bool(b, "lark_events_enabled")
-					old["lark_reply_identity"] = larkReplyIdentity(previous)
-				}
 			}
 			if v, ok := b["lark_cli_enabled"]; ok {
 				if _, valid := v.(bool); !valid {
@@ -808,7 +801,7 @@ func (s *Service) SaveUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b
 		return nil, Forbidden
 	}
 	create := id == ""
-	m := Data{"role": "viewer", "roles": []string{}, "channel_ids": []string{}, "repository_ids": []string{}, "active": true}
+	m := Data{"roles": []string{"viewer"}, "channel_ids": []string{}, "repository_ids": []string{}, "active": true}
 	if create {
 		id = ID()
 	} else {
@@ -821,7 +814,7 @@ func (s *Service) SaveUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b
 			return nil, e
 		}
 	}
-	for _, k := range []string{"name", "email", "role", "roles", "channel_ids", "repository_ids", "active"} {
+	for _, k := range []string{"name", "email", "roles", "channel_ids", "repository_ids", "active"} {
 		if v, ok := b[k]; ok {
 			m[k] = v
 		}
@@ -832,22 +825,22 @@ func (s *Service) SaveUser(ctx context.Context, tx pgx.Tx, a Actor, id string, b
 	if !strings.Contains(Str(m, "email"), "@") {
 		return nil, Fail(422, "validation", "邮箱格式无效")
 	}
-	if !contains([]string{"admin", "developer", "oncall", "knowledge", "viewer"}, Str(m, "role")) {
-		return nil, Fail(422, "validation", "角色无效")
+	if len(Strings(m, "roles")) == 0 {
+		return nil, Fail(422, "validation", "请至少选择一个角色")
 	}
 	for _, r := range Strings(m, "roles") {
 		if !contains([]string{"admin", "developer", "oncall", "knowledge", "viewer"}, r) {
 			return nil, Fail(422, "validation", "角色无效")
 		}
 	}
-	if id == a.ID && (!Bool(m, "active") || Str(m, "role") != "admin" && !contains(Strings(m, "roles"), "admin")) {
+	if id == a.ID && (!Bool(m, "active") || !contains(Strings(m, "roles"), "admin")) {
 		return nil, Fail(422, "validation", "不能撤销自己的管理员权限")
 	}
 	var e error
 	if create {
-		_, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles,channel_ids,repository_ids,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8)", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Str(m, "role"), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), Bool(m, "active"))
+		_, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,roles,channel_ids,repository_ids,active) VALUES($1,$2,$3,$4,$5,$6,$7)", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), Bool(m, "active"))
 	} else {
-		_, e = tx.Exec(ctx, "UPDATE principals SET name=$2,email=$3,role=$4,roles=$5,channel_ids=$6,repository_ids=$7,active=$8,version=version+1,updated_at=now() WHERE id=$1", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Str(m, "role"), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), Bool(m, "active"))
+		_, e = tx.Exec(ctx, "UPDATE principals SET name=$2,email=$3,roles=$4,channel_ids=$5,repository_ids=$6,active=$7,version=version+1,updated_at=now() WHERE id=$1", id, Str(m, "name"), strings.ToLower(Str(m, "email")), Strings(m, "roles"), Strings(m, "channel_ids"), Strings(m, "repository_ids"), Bool(m, "active"))
 	}
 	if e != nil {
 		return nil, e
@@ -882,9 +875,9 @@ func (s *Service) DeleteUser(ctx context.Context, tx pgx.Tx, a Actor, id string,
 	if e = checkVersion(m, b); e != nil {
 		return nil, e
 	}
-	if (Str(m, "role") == "admin" || contains(Strings(m, "roles"), "admin")) && Bool(m, "active") {
+	if contains(Strings(m, "roles"), "admin") && Bool(m, "active") {
 		var admins int
-		if e = tx.QueryRow(ctx, "SELECT count(*) FROM principals WHERE active AND (role='admin' OR 'admin'=ANY(roles)) AND id<>$1", id).Scan(&admins); e != nil {
+		if e = tx.QueryRow(ctx, "SELECT count(*) FROM principals WHERE active AND 'admin'=ANY(roles) AND id<>$1", id).Scan(&admins); e != nil {
 			return nil, e
 		}
 		if admins == 0 {

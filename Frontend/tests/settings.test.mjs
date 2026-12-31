@@ -36,17 +36,18 @@ test("owner route scope can be saved and cleared but wildcard routes have no sco
   assert.ok(!("focusScope" in settingPayload("routing", wildcard)));
 });
 
-test("additional roles use named choices and preserve selected permissions in the payload", () => {
+test("roles are the only role field, use named choices and reach the payload intact", () => {
   const fields = settingFields("team", {});
+  assert.equal(fields.some((field) => field.key === "role"), false);
   const roles = fields.find((field) => field.key === "roles");
   assert.equal(roles.kind, "lines");
-  assert.deepEqual(roles.options, fields.find((field) => field.key === "role").options);
+  assert.equal(roles.required, true);
   assert.deepEqual(roles.options.map((option) => option.label), ["只读成员", "值班人员", "开发者", "知识库维护者", "管理员"]);
-  const member = { name: "Test", email: "test@example.com", role: "viewer" };
-  for (const selected of [[], ["admin"], ["developer", "knowledge"], roles.options.map((option) => option.value)]) {
+  const member = { name: "Test", email: "test@example.com" };
+  for (const selected of [["admin"], ["developer", "knowledge"], roles.options.map((option) => option.value)]) {
     const body = settingPayload("team", { ...member, roles: selected });
     assert.deepEqual(body.roles, selected);
-    assert.equal(body.role, "viewer");
+    assert.equal("role" in body, false);
   }
 });
 

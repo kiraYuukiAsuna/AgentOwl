@@ -153,7 +153,7 @@ func TestLarkOAuthBrowserFlowBindUnbindAndRefresh(t *testing.T) {
 		t.Fatalf("replayed callback unexpectedly succeeded: %d %s", status, headers.Get("Location"))
 	}
 	status, _, me := request("GET", "/api/v1/me", "", "")
-	if status != 200 || service.Str(me, "role") != "viewer" || service.Str(me, "name") != "OAuth Viewer" {
+	if status != 200 || strings.Join(service.Strings(me, "roles"), ",") != "viewer" || service.Str(me, "name") != "OAuth Viewer" {
 		t.Fatalf("unexpected auto-provisioned me: %d %#v", status, me)
 	}
 	csrf := service.Str(me, "csrf_token")
@@ -163,7 +163,7 @@ func TestLarkOAuthBrowserFlowBindUnbindAndRefresh(t *testing.T) {
 		t.Fatal(err)
 	}
 	status, headers, me = request("GET", "/api/v1/me", "", "")
-	if status != 200 || service.Str(me, "role") != "viewer" {
+	if status != 200 || strings.Join(service.Strings(me, "roles"), ",") != "viewer" {
 		t.Fatalf("expected transparent refresh to succeed, got %d %#v", status, me)
 	}
 	if !strings.Contains(strings.Join(headers.Values("Set-Cookie"), ";"), "agentowl_session=") {
@@ -184,7 +184,7 @@ func TestLarkOAuthBrowserFlowBindUnbindAndRefresh(t *testing.T) {
 	if status != 403 {
 		t.Fatalf("viewer unexpectedly updated auth settings: %d", status)
 	}
-	if _, err = db.Exec(ctx, "UPDATE principals SET role='admin', roles=ARRAY['admin'] WHERE id=$1", service.Str(me, "id")); err != nil {
+	if _, err = db.Exec(ctx, "UPDATE principals SET roles=ARRAY['admin'] WHERE id=$1", service.Str(me, "id")); err != nil {
 		t.Fatal(err)
 	}
 	status, _, authSaved := request("PUT", "/api/v1/settings/auth", updateBody, csrf)

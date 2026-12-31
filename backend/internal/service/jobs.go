@@ -35,9 +35,6 @@ func (s *Service) RunWorker(ctx context.Context) error {
 	if err := s.recordCLI(ctx); err != nil {
 		slog.Warn("unable to record lark-cli version")
 	}
-	if e := s.backfillTaskRuntime(ctx); e != nil {
-		slog.Warn("startup runtime backfill failed")
-	}
 	var wg sync.WaitGroup
 	wg.Add(1)
 	go func() { defer wg.Done(); s.runLarkSockets(ctx) }()

@@ -7530,9 +7530,6 @@
           "email": {
             "type": "string"
           },
-          "role": {
-            "type": "string"
-          },
           "channel_ids": {
             "type": "array",
             "items": {

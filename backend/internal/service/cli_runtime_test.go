@@ -44,12 +44,12 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 	s, admin := testService(t)
 	ctx := context.Background()
 	viewer := mutateTest(t, s, admin, func(tx pgx.Tx) (Data, error) {
-		return s.SaveUser(ctx, tx, admin, "", Data{"name": "Viewer", "email": "viewer-cli@example.test", "role": "viewer"})
+		return s.SaveUser(ctx, tx, admin, "", Data{"name": "Viewer", "email": "viewer-cli@example.test", "roles": []string{"viewer"}})
 	})
 	viewerActor := actorFrom(viewer)
 	developer := viewerActor
 	developer.Roles = []string{"developer"}
-	developer.Role = "developer"
+	developer.Roles = []string{"developer"}
 
 	// Without a matching rule the chat_cli policy defaults to manual, so the tool refuses
 	// before touching the filesystem or the team account.

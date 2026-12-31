@@ -154,13 +154,13 @@ func TestDevelopmentApprovalAutoStillHonorsDenyAndRevocation(t *testing.T) {
 		})
 	}
 	// Bootstrap grants admin through both the primary role and additional roles.
-	if _, err := f.s.DB.Exec(ctx, "UPDATE principals SET role='developer',roles=ARRAY['developer'],repository_ids='{}' WHERE id=$1", f.a.ID); err != nil {
+	if _, err := f.s.DB.Exec(ctx, "UPDATE principals SET roles=ARRAY['developer'],repository_ids='{}' WHERE id=$1", f.a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.validateApproval(ctx, f.s.DB, approval, true); err == nil {
 		t.Fatal("auto approval bypassed confirmer repository permission")
 	}
-	if _, err := f.s.DB.Exec(ctx, "UPDATE principals SET role='admin',roles=ARRAY['admin'],active=false WHERE id=$1", f.a.ID); err != nil {
+	if _, err := f.s.DB.Exec(ctx, "UPDATE principals SET roles=ARRAY['admin'],active=false WHERE id=$1", f.a.ID); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.s.validateApproval(ctx, f.s.DB, approval, true); err == nil {

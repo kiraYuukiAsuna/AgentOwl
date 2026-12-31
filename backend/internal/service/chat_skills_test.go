@@ -136,7 +136,7 @@ func TestChatSkillToolTurns(t *testing.T) {
 	defer model.Close()
 	saveModelSettingTest(t, s, actor, Data{"expected_version": 0, "enabled": true, "allow_http": true, "base_url": model.URL, "model_name": "test"})
 	for _, turn := range []Data{{"chat_id": ID(), "question": sampleLogID + " 看一下"}, {"case_id": caseID, "question": sampleLogID}, {"chat_id": ID(), "question": "普通模型"}} {
-		turn["principal"] = Data{"active": true, "role": actor.Role, "id": actor.ID}
+		turn["principal"] = Data{"active": true, "roles": actor.Roles, "id": actor.ID}
 		answer, err := s.generateCaseChat(ctx, turn)
 		if err != nil || answer != "答复" {
 			t.Fatal(answer, err)
@@ -151,7 +151,7 @@ func TestAgentRepositoryUsesOnlyBoundOrAccessibleRepository(t *testing.T) {
 	s, admin := testService(t)
 	ctx := t.Context()
 	repoID := supportConfig(t, s, "repositories", Data{"name": "repo", "owner": "org", "repo": "one", "enabled": true}, nil)
-	dev := Actor{ID: ID(), Role: "developer"}
+	dev := Actor{ID: ID(), Roles: []string{"developer"}}
 	check := func(actor Actor, want string) {
 		t.Helper()
 		repo, err := s.agentRepository(ctx, nil, "", &actor)

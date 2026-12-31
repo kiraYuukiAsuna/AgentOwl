@@ -138,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{me.name ?? me.email}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">{label(me.role)}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{(me.roles ?? []).map(label).join("、")}</p>
           </div>
         </Link>
         <Button

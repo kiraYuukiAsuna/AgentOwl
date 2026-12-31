@@ -15,7 +15,7 @@ import (
 func TestAuthSettingsPermissionsValidationAndVersioning(t *testing.T) {
 	s, admin := testService(t)
 	ctx := context.Background()
-	viewer := Actor{ID: admin.ID, Role: "viewer"}
+	viewer := Actor{ID: admin.ID, Roles: []string{"viewer"}}
 
 	initial, err := s.GetAuthSettings(ctx, admin)
 	if err != nil {

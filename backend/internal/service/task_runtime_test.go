@@ -311,46 +311,6 @@ func TestRuntimeFollowupCreatesApprovedSnapshotBoundary(t *testing.T) {
 	}
 }
 
-func TestRuntimeLegacyBackfillIsIdempotent(t *testing.T) {
-	s, a, task, _ := runtimeTaskFixture(t)
-	ctx := context.Background()
-	id := Str(task, "id")
-	if _, e := s.DB.Exec(ctx, "UPDATE dev_tasks SET mandate_id=NULL WHERE id=$1", id); e != nil {
-		t.Fatal(e)
-	}
-	if _, e := s.DB.Exec(ctx, "DELETE FROM task_mandates WHERE task_id=$1", id); e != nil {
-		t.Fatal(e)
-	}
-	co, ch := supportLarkFixture(t, s)
-	if _, e := s.DB.Exec(ctx, `INSERT INTO source_messages(id,connector_id,channel_id,external_id,case_id,actor_id,content,thread_id,source_revision) VALUES($1,$2,$3,'historical',$4,'user','original evidence','historical-thread','one')`, ID(), co, ch, Str(task, "case_id")); e != nil {
-		t.Fatal(e)
-	}
-
-	for range 2 {
-		if e := s.backfillTaskRuntime(ctx); e != nil {
-			t.Fatal(e)
-		}
-	}
-	sources, e := s.SourceThreads(ctx, a)
-	if e != nil || len(sources["items"].([]Data)) != 1 {
-		t.Fatal("historical thread not restored", sources, e)
-	}
-
-	current, e := s.Get(ctx, s.DB, a, "development-tasks", id)
-	if e != nil {
-		t.Fatal(e)
-	}
-	if supportCount(t, s, "SELECT count(*) FROM task_mandates WHERE task_id=$1", id) != 1 {
-		t.Fatal("backfill duplicates")
-	}
-	if s.validateTaskMandate(ctx, s.DB, current) == nil {
-		t.Fatal("unknown historical scope authorized")
-	}
-	if supportCount(t, s, "SELECT count(*) FROM run_input_receipts") != 0 {
-		t.Fatal("fabricated historical receipts")
-	}
-}
-
 func TestRuntimeMachineCannotReadAnotherRun(t *testing.T) {
 	s, _, _, _, run, _ := queuedSettingsRun(t)
 	if e := s.CheckRunMachine(context.Background(), Str(run, "id"), Str(run, "runtime_machine_id")); e != nil {
@@ -381,8 +341,7 @@ func TestRuntimeExcludedInputKeepsHistory(t *testing.T) {
 	if e := s.taskInputGate(ctx, s.DB, task); e != nil {
 		t.Fatal(e)
 	}
-	a.Role = "developer"
-	a.Roles = nil
+	a.Roles = []string{"developer"}
 	a.RepositoryIDs = []string{"*"}
 	a.ChannelIDs = []string{"*"}
 	detail, e := s.TaskRuntimeDetail(ctx, a, id)

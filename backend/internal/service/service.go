@@ -45,16 +45,16 @@ var Conflict = Fail(409, "version_conflict", "内容已更新，请刷新后再�
 var Forbidden = Fail(403, "forbidden", "你没有权限执行此操作，请联系管理员")
 
 type Actor struct {
-	ID, Name, Email, Role, CSRF      string
+	ID, Name, Email, CSRF            string
 	Roles, ChannelIDs, RepositoryIDs []string
 }
 
 func (a Actor) Has(roles ...string) bool {
-	if a.Role == "admin" || contains(a.Roles, "admin") {
+	if contains(a.Roles, "admin") {
 		return true
 	}
 	for _, r := range roles {
-		if a.Role == r || contains(a.Roles, r) {
+		if contains(a.Roles, r) {
 			return true
 		}
 	}

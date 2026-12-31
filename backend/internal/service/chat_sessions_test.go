@@ -16,8 +16,8 @@ import (
 func TestStandaloneChatLifecycle(t *testing.T) {
 	s, admin := testService(t)
 	ctx := context.Background()
-	dev := Actor{ID: ID(), Role: "developer"}
-	if _, err := s.DB.Exec(ctx, `INSERT INTO principals(id,name,email,role) VALUES($1,'Dev','chat@example.test','developer')`, dev.ID); err != nil {
+	dev := Actor{ID: ID(), Roles: []string{"developer"}}
+	if _, err := s.DB.Exec(ctx, `INSERT INTO principals(id,name,email,roles) VALUES($1,'Dev','chat@example.test',ARRAY['developer'])`, dev.ID); err != nil {
 		t.Fatal(err)
 	}
 	var prompts [][]integration.ChatMessage
@@ -47,7 +47,7 @@ func TestStandaloneChatLifecycle(t *testing.T) {
 	if _, err := ask(dev, "", " ", ID()); err == nil {
 		t.Fatal("accepted empty question")
 	}
-	if _, err := ask(Actor{ID: dev.ID, Role: "viewer"}, "", "hello", ID()); !errors.Is(err, Forbidden) {
+	if _, err := ask(Actor{ID: dev.ID, Roles: []string{"viewer"}}, "", "hello", ID()); !errors.Is(err, Forbidden) {
 		t.Fatal(err)
 	}
 	key := ID()
@@ -112,7 +112,7 @@ func TestStandaloneChatLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = s.DB.Exec(ctx, `UPDATE principals SET role='viewer' WHERE id=$1`, dev.ID); err != nil {
+	if _, err = s.DB.Exec(ctx, `UPDATE principals SET roles=ARRAY['viewer'] WHERE id=$1`, dev.ID); err != nil {
 		t.Fatal(err)
 	}
 	run(revoked)
@@ -125,9 +125,9 @@ func TestChatHistoryIncludesOnlyAccessibleCases(t *testing.T) {
 	s, admin := testService(t)
 	ctx := context.Background()
 	channel := ID()
-	dev := Actor{ID: ID(), Role: "developer", ChannelIDs: []string{channel}}
+	dev := Actor{ID: ID(), Roles: []string{"developer"}, ChannelIDs: []string{channel}}
 	caseID := ID()
-	if _, err := s.DB.Exec(ctx, `INSERT INTO principals(id,name,email,role) VALUES($1,'Dev','history@example.test','developer')`, dev.ID); err != nil {
+	if _, err := s.DB.Exec(ctx, `INSERT INTO principals(id,name,email,roles) VALUES($1,'Dev','history@example.test',ARRAY['developer'])`, dev.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.DB.Exec(ctx, `INSERT INTO cases(id,canonical_case_id,title,created_by,channel_id) VALUES($1,$1,'敏感问题标题',$2,$3)`, caseID, admin.ID, channel); err != nil {
@@ -144,7 +144,7 @@ func TestChatHistoryIncludesOnlyAccessibleCases(t *testing.T) {
 	if err != nil || Str(old, "title") != "敏感问题标题" || Str(old["items"].([]Data)[0], "answer") != "旧答案" {
 		t.Fatal(old, err)
 	}
-	for _, actor := range []Actor{admin, {ID: dev.ID, Role: "developer"}} {
+	for _, actor := range []Actor{admin, {ID: dev.ID, Roles: []string{"developer"}}} {
 		rows, err := s.Chats(ctx, actor, "")
 		if err != nil || len(rows["items"].([]Data)) != 0 {
 			t.Fatal("case chat title leaked", rows, err)

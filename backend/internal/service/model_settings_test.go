@@ -41,7 +41,7 @@ func TestModelSettingsSecretsVersionsAndPermissions(t *testing.T) {
 	if _, err = s.GetModelSettings(ctx, Actor{}); err != Forbidden {
 		t.Fatal("anonymous settings read accepted", err)
 	}
-	viewer := Actor{ID: ID(), Role: "viewer"}
+	viewer := Actor{ID: ID(), Roles: []string{"viewer"}}
 	if _, err = s.GetModelSettings(ctx, viewer); err != nil {
 		t.Fatal("authenticated settings read denied", err)
 	}

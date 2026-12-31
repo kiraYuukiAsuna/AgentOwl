@@ -177,7 +177,7 @@ func TestPermissionsSessionsAndSecrets(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 	viewer := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-		return s.SaveUser(ctx, tx, a, "", Data{"name": "Viewer", "email": "viewer@example.test", "role": "viewer"})
+		return s.SaveUser(ctx, tx, a, "", Data{"name": "Viewer", "email": "viewer@example.test", "roles": []string{"viewer"}})
 	})
 	v := actorFrom(viewer)
 	c := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) { return s.SaveCase(ctx, tx, a, "", Data{"title": "Private case"}) })
@@ -219,7 +219,7 @@ func TestSelfProfileUpdate(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 	user := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-		return s.SaveUser(ctx, tx, a, "", Data{"name": "Original", "email": "profile@example.test", "role": "viewer"})
+		return s.SaveUser(ctx, tx, a, "", Data{"name": "Original", "email": "profile@example.test", "roles": []string{"viewer"}})
 	})
 	login1, token1, e := s.newSession(ctx, Str(user, "id"))
 	if e != nil {
@@ -308,7 +308,7 @@ func TestConfigAndUserDeletion(t *testing.T) {
 		t.Fatal("force delete did not detach safe channel references")
 	}
 	user := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-		return s.SaveUser(ctx, tx, a, "", Data{"name": "Temporary", "email": "temporary@example.test", "password": "a-password-for-tests", "role": "viewer"})
+		return s.SaveUser(ctx, tx, a, "", Data{"name": "Temporary", "email": "temporary@example.test", "roles": []string{"viewer"}})
 	})
 	deletedUser := mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
 		return s.DeleteUser(ctx, tx, a, Str(user, "id"), Data{"expected_version": Num(user, "version")})
@@ -414,7 +414,7 @@ func TestFailedJobRetryAndDashboard(t *testing.T) {
 	if e = s.failJob(ctx, j, Fail(422, "test_failure", "Synthetic fixture")); e != nil {
 		t.Fatal(e)
 	}
-	viewer := Actor{ID: ID(), Role: "viewer"}
+	viewer := Actor{ID: ID(), Roles: []string{"viewer"}}
 	if _, e = s.Get(ctx, s.DB, viewer, "jobs", jid); e != NotFound {
 		t.Fatal("job payload leaked")
 	}
@@ -444,7 +444,7 @@ func TestFailedJobRetryAndDashboard(t *testing.T) {
 func TestRepositoryScopeRequiredForCodeArtifacts(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
-	viewer := Actor{ID: ID(), Role: "oncall"}
+	viewer := Actor{ID: ID(), Roles: []string{"oncall"}}
 	c := mutateTest(t, s, viewer, func(tx pgx.Tx) (Data, error) {
 		return s.SaveCase(ctx, tx, viewer, "", Data{"title": "Case visible without repository access"})
 	})

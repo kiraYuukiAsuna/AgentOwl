@@ -26,7 +26,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 		return err
 	}
 	var n int
-	if e := tx.QueryRow(ctx, "SELECT count(*) FROM principals WHERE active AND (role='admin' OR 'admin'=ANY(roles))").Scan(&n); e != nil {
+	if e := tx.QueryRow(ctx, "SELECT count(*) FROM principals WHERE active AND 'admin'=ANY(roles)").Scan(&n); e != nil {
 		return e
 	}
 	if n > 0 {
@@ -35,7 +35,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 	if s.Config.BootstrapEmail == "" {
 		return errors.New("BOOTSTRAP_EMAIL is required for the first administrator")
 	}
-	_, e := tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles) VALUES($1,$2,$3,'admin',ARRAY['admin']) ON CONFLICT(email) DO NOTHING", ID(), s.Config.BootstrapName, strings.ToLower(s.Config.BootstrapEmail))
+	_, e := tx.Exec(ctx, "INSERT INTO principals(id,name,email,roles) VALUES($1,$2,$3,ARRAY['admin']) ON CONFLICT(email) DO NOTHING", ID(), s.Config.BootstrapName, strings.ToLower(s.Config.BootstrapEmail))
 	if e != nil {
 		return e
 	}
@@ -46,7 +46,7 @@ func (s *Service) Bootstrap(ctx context.Context) error {
 }
 
 func actorFrom(m Data) Actor {
-	return Actor{ID: Str(m, "id"), Name: Str(m, "name"), Email: Str(m, "email"), Role: Str(m, "role"), Roles: Strings(m, "roles"), ChannelIDs: Strings(m, "channel_ids"), RepositoryIDs: Strings(m, "repository_ids")}
+	return Actor{ID: Str(m, "id"), Name: Str(m, "name"), Email: Str(m, "email"), Roles: Strings(m, "roles"), ChannelIDs: Strings(m, "channel_ids"), RepositoryIDs: Strings(m, "repository_ids")}
 }
 
 func (s *Service) Authenticate(ctx context.Context, cookie string) (Actor, time.Duration, error) {

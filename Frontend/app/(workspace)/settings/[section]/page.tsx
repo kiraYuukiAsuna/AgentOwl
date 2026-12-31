@@ -517,10 +517,13 @@ function SettingsSection({ section }: { section: string }) {
                           ? r.repositoryIds.map((id) => repos?.items?.find((repo) => repo.id === id)?.name || "仓库已移除").join("、")
                           : "全部仓库";
                       }
+                      if (section === "team" && key === "roles") {
+                        return Array.isArray(r.roles) ? r.roles.map((role: string) => label(role)).join("、") : "";
+                      }
                       if (section === "policies" && key === "enabled" && r.enabled && r.expiresAt && new Date(String(r.expiresAt)).getTime() <= Date.now()) {
                         return "已过期";
                       }
-                      if (["status", "mode", "replyMode", "role"].includes(key)) {
+                      if (["status", "mode", "replyMode"].includes(key)) {
                         return <Status value={String(r[key] ?? "")} />;
                       }
                       if (key === "wsStatus") {

@@ -43,7 +43,7 @@ export default function ProfilePage() {
               <Input value={me.email ?? ""} disabled />
             </Field>
             <Field label="角色">
-              <Input value={label(me.role)} disabled />
+              <Input value={(me.roles ?? []).map(label).join("、")} disabled />
             </Field>
           </div>
           <Field label="昵称 *">

@@ -148,7 +148,7 @@ func TestAttachmentRevocationBeforeAndDuringRead(t *testing.T) {
 				change("UPDATE principals SET active=false WHERE id=$1", a.ID)
 				want = 403
 			case "acl":
-				change("UPDATE principals SET role='viewer',roles='{}',channel_ids='{}' WHERE id=$1", a.ID)
+				change("UPDATE principals SET roles=ARRAY['viewer'],channel_ids='{}' WHERE id=$1", a.ID)
 				want = 404 // case ACL deliberately conceals an inaccessible case
 			case "during_version":
 				during = func() { change("UPDATE cases SET version=version+1 WHERE id=$1", Str(c, "id")) }

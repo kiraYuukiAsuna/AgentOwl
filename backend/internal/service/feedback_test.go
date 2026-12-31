@@ -362,7 +362,7 @@ func TestFeedbackWebRequiresRoleScopeVersionAndDeduplicates(t *testing.T) {
 	ctx := context.Background()
 	_, channel := supportLarkFixture(t, s)
 	c := supportCase(t, s, actor, channel)
-	for _, a := range []Actor{{ID: ID(), Role: "viewer", ChannelIDs: []string{channel}}, {ID: ID(), Role: "oncall", ChannelIDs: []string{ID()}}} {
+	for _, a := range []Actor{{ID: ID(), Roles: []string{"viewer"}, ChannelIDs: []string{channel}}, {ID: ID(), Roles: []string{"oncall"}, ChannelIDs: []string{ID()}}} {
 		e := s.transaction(ctx, func(tx pgx.Tx) error {
 			_, e := s.Feedback(ctx, tx, a, Str(c, "id"), Data{"action": "resolved", "expected_version": Num(c, "version")})
 			return e

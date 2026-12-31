@@ -193,7 +193,7 @@ func TestContextCannotExposeAnotherChannelsInputs(t *testing.T) {
 	}
 	_, ap := f.prepare(t, "plan")
 	limited := a
-	limited.Role = "developer"
+	limited.Roles = []string{"developer"}
 	limited.Roles = nil
 	limited.RepositoryIDs = []string{"*"}
 	limited.ChannelIDs = nil

@@ -134,7 +134,7 @@ func TestNotificationDraftReplySend(t *testing.T) {
 			case "closed":
 				_, err = s.DB.Exec(ctx, "UPDATE cases SET status='closed' WHERE id=$1", Str(f.c, "id"))
 			case "viewer":
-				_, err = s.DB.Exec(ctx, "UPDATE principals SET role='viewer',roles=ARRAY['viewer'] WHERE id=$1", f.actor.ID)
+				_, err = s.DB.Exec(ctx, "UPDATE principals SET roles=ARRAY['viewer'] WHERE id=$1", f.actor.ID)
 			case "wrong_nonce":
 				nonce = "wrong"
 			case "unbound":

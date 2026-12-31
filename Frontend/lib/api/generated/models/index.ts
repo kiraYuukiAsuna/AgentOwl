@@ -4850,7 +4850,6 @@ export function deserializeIntoUser(user: Partial<User> | undefined = {}) : Reco
         "id": n => { user.id = n.getStringValue(); },
         "name": n => { user.name = n.getStringValue(); },
         "repository_ids": n => { user.repositoryIds = n.getCollectionOfPrimitiveValues<string>("string"); },
-        "role": n => { user.role = n.getStringValue(); },
         "roles": n => { user.roles = n.getCollectionOfPrimitiveValues<string>("string"); },
         "updated_at": n => { user.updatedAt = n.getStringValue(); },
         "version": n => { user.version = n.getNumberValue(); },
@@ -9009,7 +9008,6 @@ export function serializeUser(writer: SerializationWriter, user: Partial<User> |
     writer.writeStringValue("id", user.id);
     writer.writeStringValue("name", user.name);
     writer.writeCollectionOfPrimitiveValues<string>("repository_ids", user.repositoryIds);
-    writer.writeStringValue("role", user.role);
     writer.writeCollectionOfPrimitiveValues<string>("roles", user.roles);
     writer.writeStringValue("updated_at", user.updatedAt);
     writer.writeNumberValue("version", user.version);
@@ -9874,10 +9872,6 @@ export interface User extends Parsable {
      * The repository_ids property
      */
     repositoryIds?: string[] | null;
-    /**
-     * The role property
-     */
-    role?: string | null;
     /**
      * The roles property
      */

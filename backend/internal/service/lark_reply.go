@@ -127,7 +127,7 @@ func (s *Service) larkReplyTarget(ctx context.Context, q DB, op Data) (Data, err
 		return nil, Conflict
 	}
 	row, err := one(ctx, q, `SELECT jsonb_build_object('message',m.external_id,'thread',m.platform_thread_id)
- FROM source_messages m JOIN principals p ON p.id=$1 AND p.active AND (p.role='admin' OR 'admin'=ANY(p.roles))
+ FROM source_messages m JOIN principals p ON p.id=$1 AND p.active AND 'admin'=ANY(p.roles)
  WHERE m.id=$2 AND m.version=$3 AND NOT m.deleted AND m.external_id ~ '^om_[A-Za-z0-9_-]+$' AND m.channel_id=$4 AND m.connector_id=$5`,
 		Str(req, "actor_id"), subject, Num(req, "message_version"), Str(ch, "id"), Str(co, "id"))
 	if err != nil {

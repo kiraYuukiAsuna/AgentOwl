@@ -654,9 +654,6 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 		if e != nil {
 			return e
 		}
-		if e = rejectLegacyLogEvidence(Object(r, "argos_ref")); e != nil {
-			return e
-		}
 		if Hash(JSON(Object(r, "argos_ref"))) != Hash(JSON(Object(action, "argos_evidence"))) {
 			return Conflict
 		}
@@ -675,9 +672,6 @@ func (s *Service) validateApproval(ctx context.Context, q DB, ap Data, executing
 	case "step":
 		st, e := one(ctx, q, "SELECT to_jsonb(st) FROM task_steps st WHERE id=$1", Str(ap, "subject_id"))
 		if e != nil {
-			return e
-		}
-		if e = rejectLegacyLogEvidence(Object(Object(st, "input"), "argos_refs")); e != nil {
 			return e
 		}
 		t, e := one(ctx, q, "SELECT to_jsonb(t) FROM dev_tasks t WHERE id=$1", Str(st, "task_id"))

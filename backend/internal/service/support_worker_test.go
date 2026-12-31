@@ -152,7 +152,7 @@ func TestRetryClassificationQueuesOnceAndUsesCurrentVersion(t *testing.T) {
 			return err
 		})
 	}
-	if err := retry(Actor{ID: ID(), Role: "viewer"}, Num(c, "version")); err != Forbidden {
+	if err := retry(Actor{ID: ID(), Roles: []string{"viewer"}}, Num(c, "version")); err != Forbidden {
 		t.Fatalf("viewer retry: %v", err)
 	}
 	if err := retry(a, Num(c, "version")); err != nil {
@@ -608,7 +608,7 @@ func TestSupportKnowledgeVersionsRespectSnapshotScope(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	result, e := s.KnowledgeVersions(ctx, Actor{ID: ID(), Role: "viewer"}, id)
+	result, e := s.KnowledgeVersions(ctx, Actor{ID: ID(), Roles: []string{"viewer"}}, id)
 	if e != nil {
 		t.Fatal(e)
 	}

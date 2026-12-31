@@ -79,9 +79,6 @@ func (s *Service) validateExternal(ctx context.Context, q DB, op Data) error {
 	if err := guardJob(ctx, q); err != nil {
 		return err
 	}
-	if err := rejectLegacyLogEvidence(Object(Object(op, "request"), "argos_ref")); err != nil {
-		return err
-	}
 	if approvalID := Str(op, "approval_id"); approvalID != "" {
 		ap, err := locked(ctx, q, "approvals", approvalID)
 		if err != nil {

@@ -1,14 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { hasRole, safeReturnPath } from "../lib/access.ts";
-test("only assigned roles enable controls, including secondary roles", () => {
+test("only assigned roles enable controls", () => {
   assert.equal(hasRole(undefined, "developer"), false);
-  assert.equal(hasRole({ role: "viewer" }, "developer"), false);
-  assert.equal(
-    hasRole({ role: "oncall", roles: ["knowledge"] }, "knowledge"),
-    true,
-  );
-  assert.equal(hasRole({ role: "admin" }, "developer"), true);
+  assert.equal(hasRole({ roles: ["viewer"] }, "developer"), false);
+  assert.equal(hasRole({ roles: ["oncall", "knowledge"] }, "knowledge"), true);
+  assert.equal(hasRole({ roles: ["admin"] }, "developer"), true);
 });
 test("login redirects stay on the application origin", () => {
   for (const value of [

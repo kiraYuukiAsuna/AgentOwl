@@ -555,24 +555,18 @@ export const settingsSections: Record<string, SettingSection> = {
     columns: [
       { key: "name", label: "成员" },
       { key: "email", label: "邮箱" },
-      { key: "role", label: "主角色" },
+      { key: "roles", label: "角色" },
       { key: "active", label: "状态" },
     ],
     fields: [
       { key: "name", label: "姓名", required: true },
       { key: "email", label: "邮箱", required: true },
       {
-        key: "role",
-        label: "主角色",
-        kind: "select",
-        options: roleOptions,
-        default: "viewer",
-      },
-      {
         key: "roles",
-        label: "附加角色",
+        label: "角色",
         kind: "lines",
         options: roleOptions,
+        required: true,
       },
       {
         key: "channelIds",

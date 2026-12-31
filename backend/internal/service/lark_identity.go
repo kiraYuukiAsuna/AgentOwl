@@ -330,10 +330,10 @@ func (s *Service) LarkLoginFinish(ctx context.Context, state, code, session stri
 					email = syntheticLarkEmail(provider, identity.OpenID)
 				}
 				principalID = ID()
-				if _, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,role,roles,active) VALUES($1,$2,$3,'viewer','{}',true)", principalID, displayName, email); e != nil {
+				if _, e = tx.Exec(ctx, "INSERT INTO principals(id,name,email,roles,active) VALUES($1,$2,$3,ARRAY['viewer'],true)", principalID, displayName, email); e != nil {
 					return e
 				}
-				a = Actor{ID: principalID, Name: displayName, Email: email, Role: "viewer"}
+				a = Actor{ID: principalID, Name: displayName, Email: email, Roles: []string{"viewer"}}
 				action, target = "auto_provision", "principals"
 				targetID = principalID
 			}

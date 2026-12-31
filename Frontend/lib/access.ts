@@ -1,8 +1,8 @@
 export function hasRole(
-  user: { role?: string | null; roles?: string[] | null } | undefined,
+  user: { roles?: string[] | null } | undefined,
   ...allowed: string[]
 ) {
-  const roles = new Set([user?.role, ...(user?.roles ?? [])]);
+  const roles = new Set(user?.roles ?? []);
   return roles.has("admin") || allowed.some((role) => roles.has(role));
 }
 

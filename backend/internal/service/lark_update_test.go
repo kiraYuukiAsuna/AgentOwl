@@ -88,7 +88,7 @@ func TestCLIAdminUpdate(t *testing.T) {
 	if err := os.WriteFile(path, []byte(old), 0700); err != nil {
 		t.Fatal(err)
 	}
-	other := Actor{Role: "oncall", ID: ID()}
+	other := Actor{Roles: []string{"oncall"}, ID: ID()}
 	if _, err := s.GetLarkCLI(ctx, other); !errors.Is(err, Forbidden) {
 		t.Fatal(err)
 	}

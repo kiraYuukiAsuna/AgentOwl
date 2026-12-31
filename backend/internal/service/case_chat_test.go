@@ -15,18 +15,18 @@ import (
 func TestCaseChat(t *testing.T) {
 	s, admin := testService(t)
 	ctx := context.Background()
-	dev := Actor{ID: ID(), Role: "developer"}
+	dev := Actor{ID: ID(), Roles: []string{"developer"}}
 	id := ID()
-	if _, err := s.DB.Exec(ctx, "INSERT INTO principals(id,name,email,role) VALUES($1,'Dev','dev@example.test','developer')", dev.ID); err != nil {
+	if _, err := s.DB.Exec(ctx, "INSERT INTO principals(id,name,email,roles) VALUES($1,'Dev','dev@example.test',ARRAY['developer'])", dev.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.DB.Exec(ctx, "INSERT INTO cases(id,canonical_case_id,title,description,created_by) VALUES($1,$1,'登录失败','返回 401',$2)", id, dev.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.CaseChat(ctx, Actor{ID: dev.ID, Role: "viewer"}, id); err != Forbidden {
+	if _, err := s.CaseChat(ctx, Actor{ID: dev.ID, Roles: []string{"viewer"}}, id); err != Forbidden {
 		t.Fatal(err)
 	}
-	if _, err := s.CaseChat(ctx, Actor{ID: ID(), Role: "developer"}, id); err != NotFound {
+	if _, err := s.CaseChat(ctx, Actor{ID: ID(), Roles: []string{"developer"}}, id); err != NotFound {
 		t.Fatal(err)
 	}
 	ask := func(q string) error {
@@ -95,7 +95,7 @@ func TestCaseChat(t *testing.T) {
 	if err := ask("新的追问"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.DB.Exec(ctx, "UPDATE principals SET role='viewer' WHERE id=$1", dev.ID); err != nil {
+	if _, err := s.DB.Exec(ctx, "UPDATE principals SET roles=ARRAY['viewer'] WHERE id=$1", dev.ID); err != nil {
 		t.Fatal(err)
 	}
 	run()

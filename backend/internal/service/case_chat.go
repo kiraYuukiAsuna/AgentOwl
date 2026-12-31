@@ -73,7 +73,7 @@ func finishCaseChat(ctx context.Context, tx pgx.Tx, id, answer, reason string) e
 
 func (s *Service) answerCaseChat(ctx context.Context, id string) error {
 	turn, err := one(ctx, s.DB, `SELECT to_jsonb(t)||jsonb_build_object('principal',jsonb_build_object(
-		'id',p.id,'active',p.active,'role',p.role,'roles',p.roles,'channel_ids',p.channel_ids,'repository_ids',p.repository_ids))
+		'id',p.id,'active',p.active,'roles',p.roles,'channel_ids',p.channel_ids,'repository_ids',p.repository_ids))
 		FROM case_chat_turns t JOIN principals p ON p.id=t.principal_id
 		WHERE t.id=$1`, id)
 	if err != nil {

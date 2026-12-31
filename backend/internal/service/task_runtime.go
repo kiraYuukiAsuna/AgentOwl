@@ -120,9 +120,6 @@ func (s *Service) validateTaskMandate(ctx context.Context, q DB, t Data) error {
 	if Str(m, "status") != "active" || Num(m, "revision") != Num(t, "revision") || Str(m, "scope_digest") != Hash(JSON(Object(m, "scope"))) {
 		return Fail(409, "mandate_invalid", "任务授权已失效")
 	}
-	if Str(m, "issuer") == "legacy_confirmation" {
-		return Fail(409, "mandate_invalid", "历史任务需要重新确认目标和范围")
-	}
 	p, err := one(ctx, q, "SELECT to_jsonb(p) FROM principals p WHERE id=$1 AND active", Str(m, "sponsor_principal_id"))
 	if err != nil {
 		return Fail(403, "mandate_invalid", "任务授权成员已停用")

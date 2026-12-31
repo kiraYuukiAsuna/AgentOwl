@@ -55,8 +55,8 @@ func TestExecutionSettingsPersistPermissionsAndCAS(t *testing.T) {
 	if err != nil || Num(initial, "version") != 0 || Str(initial, "resource_limits") != "required" {
 		t.Fatalf("defaults: %v %v", initial, err)
 	}
-	_, _, err = s.Mutate(ctx, Actor{ID: admin.ID, Role: "viewer"}, ID(), ID(), func(tx pgx.Tx) (Data, int, error) {
-		v, e := s.SaveExecutionSettings(ctx, tx, Actor{ID: admin.ID, Role: "viewer"}, executionSettingsBody(0))
+	_, _, err = s.Mutate(ctx, Actor{ID: admin.ID, Roles: []string{"viewer"}}, ID(), ID(), func(tx pgx.Tx) (Data, int, error) {
+		v, e := s.SaveExecutionSettings(ctx, tx, Actor{ID: admin.ID, Roles: []string{"viewer"}}, executionSettingsBody(0))
 		return v, 200, e
 	})
 	if err != Forbidden {
@@ -92,7 +92,7 @@ func TestExecutionSettingsPersistPermissionsAndCAS(t *testing.T) {
 	if succeeded != 1 || conflicts != 1 {
 		t.Fatalf("CAS: success=%d conflict=%d", succeeded, conflicts)
 	}
-	saved, err := s.GetExecutionSettings(ctx, Actor{ID: admin.ID, Role: "viewer"})
+	saved, err := s.GetExecutionSettings(ctx, Actor{ID: admin.ID, Roles: []string{"viewer"}})
 	if err != nil || Num(saved, "version") != 1 || Num(saved, "timeout_seconds") != 37 || Num(saved, "max_tokens") != 2048 {
 		t.Fatalf("saved: %v %v", saved, err)
 	}

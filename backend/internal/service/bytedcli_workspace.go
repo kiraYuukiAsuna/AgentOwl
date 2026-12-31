@@ -244,7 +244,7 @@ func (s *Service) teamLoginJob(ctx context.Context, kind string, payload Data) e
 		}
 		if teamLoginPending(st) {
 			var admin bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM principals WHERE id=$1 AND active AND (role='admin' OR 'admin'=ANY(roles)))`, Str(st, "initiator")).Scan(&admin); err != nil {
+			if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM principals WHERE id=$1 AND active AND 'admin'=ANY(roles))`, Str(st, "initiator")).Scan(&admin); err != nil {
 				return err
 			}
 			if !admin {

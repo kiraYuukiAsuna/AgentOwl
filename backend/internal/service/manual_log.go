@@ -53,10 +53,3 @@ func (s *Service) manualCaseLinks(ctx context.Context, a Actor, logID string) (s
 	}
 	return "以下可见问题提到了这个 LogID：" + strings.Join(links, "、") + "。", nil
 }
-
-func rejectLegacyLogEvidence(ref Data) error {
-	if len(ref) != 0 {
-		return Fail(409, "argos_scope_changed", "旧的自动日志证据已停用，请重新生成后再执行")
-	}
-	return nil
-}

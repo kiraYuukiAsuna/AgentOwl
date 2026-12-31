@@ -13,8 +13,8 @@ import (
 func TestTeamLoginLifecycle(t *testing.T) {
 	s, admin := testService(t)
 	ctx := t.Context()
-	other := Actor{ID: ID(), Role: "admin"}
-	dev := Actor{ID: ID(), Role: "developer"}
+	other := Actor{ID: ID(), Roles: []string{"admin"}}
+	dev := Actor{ID: ID(), Roles: []string{"developer"}}
 	state := func() Data {
 		t.Helper()
 		row, err := teamLoginRow(ctx, s.DB, false)

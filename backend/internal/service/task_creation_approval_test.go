@@ -57,7 +57,7 @@ func TestTaskCreationUsesSharedApprovalAndPermissions(t *testing.T) {
 	if Str(ap, "status") != "pending" || supportCount(t, s, "SELECT count(*) FROM dev_tasks WHERE case_id=$1", Str(action, "case_id")) != 0 {
 		t.Fatal("created before approval")
 	}
-	viewer := Actor{ID: ID(), Role: "viewer", ChannelIDs: []string{Str(rule, "channel_id")}, RepositoryIDs: []string{Str(rule, "repository_id")}}
+	viewer := Actor{ID: ID(), Roles: []string{"viewer"}, ChannelIDs: []string{Str(rule, "channel_id")}, RepositoryIDs: []string{Str(rule, "repository_id")}}
 	err := s.transaction(ctx, func(tx pgx.Tx) error {
 		_, e := s.Decide(ctx, tx, viewer, Str(ap, "id"), Data{"decision": "approve", "expected_version": Num(ap, "version")})
 		return e
@@ -65,7 +65,7 @@ func TestTaskCreationUsesSharedApprovalAndPermissions(t *testing.T) {
 	if err == nil {
 		t.Fatal("viewer approved")
 	}
-	hidden := Actor{ID: ID(), Role: "developer"}
+	hidden := Actor{ID: ID(), Roles: []string{"developer"}}
 	list, err := s.List(ctx, hidden, "approvals", url.Values{"kind": {"create_task"}})
 	if err != nil {
 		t.Fatal(err)

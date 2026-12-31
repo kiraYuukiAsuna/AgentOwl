@@ -56,7 +56,7 @@ func TestArgosLogID(t *testing.T) {
 func TestManualLogCaseVisibility(t *testing.T) {
 	s, admin := testService(t)
 	channel := ID()
-	dev := Actor{ID: ID(), Role: "developer", ChannelIDs: []string{channel}}
+	dev := Actor{ID: ID(), Roles: []string{"developer"}, ChannelIDs: []string{channel}}
 	add := func(owner, source, description string) string {
 		t.Helper()
 		id := ID()
@@ -93,29 +93,5 @@ func TestManualLogCaseVisibility(t *testing.T) {
 	}
 	if strings.Count(lookup(sampleLogID), "/cases/") != 5 {
 		t.Fatal("unbounded results")
-	}
-}
-
-func TestRetiredLogEvidence(t *testing.T) {
-	if rejectLegacyLogEvidence(nil) != nil || rejectLegacyLogEvidence(Data{}) != nil {
-		t.Fatal("blocked an operation without a legacy reference")
-	}
-	if err := rejectLegacyLogEvidence(Data{"scope": "old"}); !strings.Contains(safeError(err), "argos_scope_changed") {
-		t.Fatal("accepted retired evidence", err)
-	}
-}
-
-func TestPendingNotificationWithRetiredLogEvidence(t *testing.T) {
-	s, _ := testService(t)
-	id := ID()
-	if _, err := s.DB.Exec(t.Context(), `INSERT INTO external_operations(id,kind,subject_id,dedupe_key,target,request)
-		VALUES($1::uuid,'notify','case',$1::text,'{}','{"argos_ref":{"scope":"old"}}')`, id); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.dispatchExternal(t.Context(), id); !strings.Contains(safeError(err), "argos_scope_changed") {
-		t.Fatal("retired notification not rejected", err)
-	}
-	if supportCount(t, s, "SELECT count(*) FROM external_operations WHERE status='pending'") != 1 {
-		t.Fatal("notification was dispatched")
 	}
 }

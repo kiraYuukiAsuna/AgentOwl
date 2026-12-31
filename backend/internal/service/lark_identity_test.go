@@ -85,7 +85,7 @@ func TestLarkBindLoginAndUnbind(t *testing.T) {
 		t.Fatal(res, err)
 	}
 	who, bindingID, err := resolvePlatformIdentity(ctx, s.DB, "feishu", "cli_login", "ou_person")
-	if err != nil || who.ID != a.ID || who.Role != a.Role {
+	if err != nil || who.ID != a.ID || strings.Join(who.Roles, ",") != strings.Join(a.Roles, ",") {
 		t.Fatal("binding changed principal", err)
 	}
 	if _, _, err = resolvePlatformIdentity(ctx, s.DB, "feishu", "other_app", "ou_person"); !errors.Is(err, NotFound) {
@@ -177,8 +177,8 @@ func TestConcurrentLarkBindingsCannotTakeOverIdentity(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 	app, _ := identityFixture(t, s)
-	b := Actor{ID: ID(), Name: "Other", Role: "viewer"}
-	if _, err := s.DB.Exec(ctx, "INSERT INTO principals(id,name,email,role) VALUES($1,'Other','other@example.test','viewer')", b.ID); err != nil {
+	b := Actor{ID: ID(), Name: "Other", Roles: []string{"viewer"}}
+	if _, err := s.DB.Exec(ctx, "INSERT INTO principals(id,name,email,roles) VALUES($1,'Other','other@example.test',ARRAY['viewer'])", b.ID); err != nil {
 		t.Fatal(err)
 	}
 	type attempt struct{ state, session string }
@@ -304,7 +304,7 @@ func TestLarkAutoProvisionsViewerAndBlocksDisabledBinding(t *testing.T) {
 		t.Fatalf("unexpected auto-provision login result: %#v err=%v", res, err)
 	}
 	actor, _, err := s.Authenticate(ctx, res.Token)
-	if err != nil || actor.Role != "viewer" || actor.Name != "新同事" || actor.Email != "alice@example.test" {
+	if err != nil || !contains(actor.Roles, "viewer") || actor.Name != "新同事" || actor.Email != "alice@example.test" {
 		t.Fatalf("unexpected provisioned actor: %#v err=%v", actor, err)
 	}
 	if supportCount(t, s, "SELECT count(*) FROM principals") != 2 {
@@ -377,7 +377,7 @@ func TestLarkFirstLoginClaimsProvisionedAdminByEmail(t *testing.T) {
 		t.Fatalf("unexpected claim login result: %#v err=%v", res, err)
 	}
 	actor, _, err := s.Authenticate(ctx, res.Token)
-	if err != nil || actor.ID != admin.ID || actor.Role != "admin" {
+	if err != nil || actor.ID != admin.ID || !contains(actor.Roles, "admin") {
 		t.Fatalf("bootstrap admin was not claimed: %#v err=%v", actor, err)
 	}
 	if supportCount(t, s, "SELECT count(*) FROM principals") != 1 {
@@ -410,7 +410,7 @@ func TestLarkFirstLoginClaimsProvisionedAdminByEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	actor2, _, err := s.Authenticate(ctx, res2.Token)
-	if err != nil || actor2.ID == admin.ID || actor2.Role != "viewer" {
+	if err != nil || actor2.ID == admin.ID || !contains(actor2.Roles, "viewer") {
 		t.Fatalf("bound admin was re-claimed by email: %#v err=%v", actor2, err)
 	}
 }

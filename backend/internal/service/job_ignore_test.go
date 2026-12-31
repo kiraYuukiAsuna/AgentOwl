@@ -71,7 +71,7 @@ func TestIgnoreJobPreservesFailureAndDashboard(t *testing.T) {
 	if err != Conflict {
 		t.Fatalf("stale change: %v", err)
 	}
-	viewer := Actor{ID: ID(), Role: "viewer"}
+	viewer := Actor{ID: ID(), Roles: []string{"viewer"}}
 	_, _, err = s.Mutate(ctx, viewer, ID(), ID(), func(tx pgx.Tx) (Data, int, error) {
 		d, e := s.IgnoreJob(ctx, tx, viewer, id, Data{"expected_attempts": 1, "ignored": true})
 		return d, 200, e

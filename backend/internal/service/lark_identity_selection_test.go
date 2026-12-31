@@ -198,47 +198,6 @@ func TestLarkRealtimeEvents(t *testing.T) {
 	}
 }
 
-func TestLarkLegacyGroupOptIn(t *testing.T) {
-	s, a := testService(t)
-	ctx := context.Background()
-	co, _ := supportLarkFixture(t, s)
-	save := func(id string, update Data) Data {
-		return mutateTest(t, s, a, func(tx pgx.Tx) (Data, error) {
-			return s.SaveConfig(ctx, tx, a, "channels", id, update)
-		})
-	}
-	ch := save("", Data{"name": "new", "connector_id": co, "external_id": "oc_new", "lark_events_enabled": false})
-	if !Bool(ch, "enabled") || ch["lark_events_enabled"] != false || larkReplyIdentity(ch) != "bot" {
-		t.Fatal(ch)
-	}
-	for _, sender := range []string{"bot", "user"} {
-		id := supportConfig(t, s, "channels", Data{"connector_id": co, "external_id": "oc_" + ID(), "reply_mode": "draft", "enabled": false, "lark_cli_enabled": true}, nil)
-		ch = save(id, Data{"expected_version": 1, "lark_events_enabled": false})
-		if Bool(ch, "enabled") || larkReplyIdentity(ch) != "user" {
-			t.Fatal("legacy group unexpectedly reactivated", ch)
-		}
-		update := Data{"expected_version": 2, "lark_events_enabled": true}
-		if sender == "bot" {
-			update = Data{"expected_version": 2, "lark_reply_identity": "bot"}
-		}
-		ch = save(id, update)
-		if !Bool(ch, "enabled") || Bool(ch, "lark_events_enabled") != (sender == "user") || larkReplyIdentity(ch) != sender || larkSyncIdentity(ch) != "user" {
-			t.Fatal("legacy group settings coupled", ch)
-		}
-	}
-	removed := supportConfig(t, s, "channels", Data{"connector_id": co, "external_id": "oc_left", "reply_mode": "draft", "enabled": false, "bot_removed": true}, nil)
-	ch = save(removed, Data{"expected_version": 1, "lark_events_enabled": true})
-	if Bool(ch, "enabled") || !Bool(ch, "bot_removed") {
-		t.Fatal("bot removal bypassed", ch)
-	}
-	if err := s.transaction(ctx, func(tx pgx.Tx) error {
-		_, err := s.SaveConfig(ctx, tx, a, "channels", removed, Data{"expected_version": 2, "lark_reply_identity": "bot"})
-		return err
-	}); err == nil {
-		t.Fatal("removed bot could be selected for replies")
-	}
-}
-
 func TestLarkReplyChoiceAndApproval(t *testing.T) {
 	f := newFeedbackFixture(t, "feishu")
 	s, a, ctx := f.s, f.actor, context.Background()

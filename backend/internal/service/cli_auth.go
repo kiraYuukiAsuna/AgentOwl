@@ -228,7 +228,7 @@ func (s *Service) cliAuthJob(ctx context.Context, payload Data) error {
 			return storeCLIAuth(ctx, tx, name, st)
 		}
 		var admin bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM principals WHERE id=$1 AND active AND (role='admin' OR 'admin'=ANY(roles)))`, Str(st, "initiator")).Scan(&admin); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT FROM principals WHERE id=$1 AND active AND 'admin'=ANY(roles))`, Str(st, "initiator")).Scan(&admin); err != nil {
 			return err
 		}
 		if !admin {

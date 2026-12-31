@@ -19,7 +19,7 @@ func TestLarkCollectorAdminFlow(t *testing.T) {
 	s, a := testService(t)
 	ctx := context.Background()
 	co, ch := supportLarkFixture(t, s)
-	other := Actor{ID: ID(), Role: "oncall", ChannelIDs: []string{ch}}
+	other := Actor{ID: ID(), Roles: []string{"oncall"}, ChannelIDs: []string{ch}}
 	if _, err := s.LarkCollector(ctx, other, co); !errors.Is(err, Forbidden) {
 		t.Fatal("non-admin read", err)
 	}
@@ -111,7 +111,7 @@ esac`
 	if !strings.HasPrefix(Str(status, "verification_url"), "https://accounts.feishu.cn/") {
 		t.Fatal(status)
 	}
-	hidden, err := s.LarkCollector(ctx, Actor{ID: ID(), Role: "admin"}, co)
+	hidden, err := s.LarkCollector(ctx, Actor{ID: ID(), Roles: []string{"admin"}}, co)
 	if err != nil || Str(hidden, "verification_url") != "" || Str(hidden, "link") != "" {
 		t.Fatal("link exposed")
 	}
@@ -261,7 +261,7 @@ func TestLarkIndependentReply(t *testing.T) {
 	if !Bool(g, "lark_cli_enabled") || Bool(g, "enabled") || auth == "" {
 		t.Fatal(c)
 	}
-	other := Actor{ID: ID(), Role: "admin"}
+	other := Actor{ID: ID(), Roles: []string{"admin"}}
 	hidden, err := s.LarkCollector(ctx, other, co)
 	if err != nil || Str(Object(hidden, "reply_auth"), "status") != "disconnected" {
 		t.Fatal(hidden, err)

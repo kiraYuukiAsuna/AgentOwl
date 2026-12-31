@@ -397,9 +397,6 @@ func (s *Service) SubmitReply(ctx context.Context, tx pgx.Tx, a Actor, id string
 	if e != nil {
 		return nil, e
 	}
-	if e = rejectLegacyLogEvidence(Object(r, "argos_ref")); e != nil {
-		return nil, e
-	}
 	codeEv, e := s.validateCodeEvidence(ctx, tx, c, r["code_evidence"])
 	if e != nil {
 		return nil, e

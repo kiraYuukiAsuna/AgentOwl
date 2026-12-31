@@ -167,7 +167,7 @@ func TestTaskInputSourceContextLinksQuoteThreadRecentAndKnowledge(t *testing.T) 
 	if err != nil || !strings.Contains(Str(coverage, "text"), "backfilled") {
 		t.Fatalf("coverage missing: %v %v", coverage, err)
 	}
-	limited := Actor{ID: ID(), Role: "developer", RepositoryIDs: []string{"*"}}
+	limited := Actor{ID: ID(), Roles: []string{"developer"}, RepositoryIDs: []string{"*"}}
 	if _, err = s.TaskInputContext(ctx, limited, Str(task, "id"), Str(input, "id")); err == nil {
 		t.Fatal("source context leaked without channel permission")
 	} else {

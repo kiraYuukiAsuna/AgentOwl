@@ -269,9 +269,6 @@ func (s *Service) persistPreparedStep(ctx context.Context, task, repo Data, stag
 	input["argv"] = Strings(repo, "test_argv")
 	input["env"] = Object(Object(repo, "config"), "test_env")
 	input["goal"] = Str(task, "goal") + "\n验收条件：" + Str(task, "acceptance_criteria")
-	if e := rejectLegacyLogEvidence(Object(input, "argos_refs")); e != nil {
-		return e
-	}
 	input["context"] = fallback(Str(input, "context"), Str(input, "previous_summary"))
 	var baseline []runner.File
 	if stage == "plan" {
