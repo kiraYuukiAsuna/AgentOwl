@@ -259,6 +259,8 @@ func (s *Service) processJob(ctx context.Context, kind string, p Data) error {
 		return s.teamLoginJob(ctx, kind, p)
 	case "lark_cli_check":
 		return s.checkCLI(ctx, releaseHTTP())
+	case "cli_probe":
+		return s.probeCLIs(ctx)
 	case "lark_cli_update":
 		return s.updateCLI(ctx, releaseHTTP(), Str(p, "target_version"))
 	case "lark_authorize":

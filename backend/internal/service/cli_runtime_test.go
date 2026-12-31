@@ -88,16 +88,35 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 		t.Fatalf("unexpected CLI listing: %v %v", items, err)
 	}
 	for _, item := range items {
-		// Binaries only exist in the Worker image; outside it every CLI reports not_installed.
-		notInstalled := Str(item, "status") == "not_installed"
+		// Without a Worker probe every CLI reports unknown; the API never probes binaries itself.
+		if Str(item, "status") != "unknown" {
+			t.Fatalf("%s should be unknown before the Worker probes, got %s", Str(item, "name"), Str(item, "status"))
+		}
+	}
+	// Simulate the Worker's probe result: meegle present, bytedcli absent.
+	if _, err = s.DB.Exec(ctx, `INSERT INTO system_settings(name,data) VALUES($1,$2)`, cliRuntimeSetting, JSON(Data{"items": Data{
+		"meegle": Data{"installed": true, "version": "Meegle CLI 1.0.31"}, "bytedcli": Data{"installed": false, "version": ""},
+		"dev-cli": Data{"installed": true, "version": "devcli version 0.1.9"},
+	}, "checked_at": "2026-12-31T00:00:00Z"})); err != nil {
+		t.Fatal(err)
+	}
+	items, err = s.InstalledCLIs(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range items {
 		switch Str(item, "name") {
 		case "meegle":
-			if !notInstalled && Str(item, "status") != "auth_not_configured" {
+			if Str(item, "status") != "auth_not_configured" || Str(item, "version") != "Meegle CLI 1.0.31" {
 				t.Fatalf("meegle should report auth_not_configured, got %s", Str(item, "status"))
 			}
 		case "bytedcli":
-			if !notInstalled && Str(item, "status") != "team_login_required" {
+			if Str(item, "status") != "not_installed" {
 				t.Fatalf("bytedcli should require the team login, got %s", Str(item, "status"))
+			}
+		case "dev-cli":
+			if Str(item, "status") != "team_login_required" {
+				t.Fatalf("installed bytecloud CLI should require the team login, got %s", Str(item, "status"))
 			}
 		}
 	}

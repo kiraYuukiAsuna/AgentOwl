@@ -87,11 +87,14 @@ func validateCLIArgs(args []string) error {
 }
 
 // InstalledCLIs reports every registered CLI with what the Worker can actually run now.
+// The API process has no CLIs, so install and version facts come from the Worker's
+// latest cli_probe job (system_settings "clis:runtime"); auth and policy are computed here.
 func (s *Service) InstalledCLIs(ctx context.Context) ([]Data, error) {
 	st, err := teamLoginRow(ctx, s.DB, false)
 	if err != nil {
 		return nil, err
 	}
+	probed, _ := readCLIRuntime(ctx, s.DB)
 	teamReady := Str(st, "status") == "ready" && !teamLoginPending(st)
 	if profile := Str(st, "profile"); teamReady {
 		if fi, e := os.Lstat(s.teamHome(profile)); e != nil || !fi.IsDir() || fi.Mode().Perm()&0077 != 0 {
@@ -104,11 +107,21 @@ func (s *Service) InstalledCLIs(ctx context.Context) ([]Data, error) {
 	}
 	items := make([]Data, 0, len(cliSpecs))
 	for _, spec := range cliSpecs {
-		_, lookErr := exec.LookPath(spec.Bin)
-		item := Data{"name": spec.Name, "bin": spec.Bin, "version": spec.Version, "auth": spec.Auth, "summary": spec.Summary,
-			"installed": lookErr == nil, "executable": false, "status": "not_installed", "detail": ""}
+		facts := Object(Object(probed, "items"), spec.Name)
+		installed := Bool(facts, "installed")
+		detected := Str(facts, "version")
+		if detected == "" && installed {
+			detected = spec.Version
+		}
+		item := Data{"name": spec.Name, "bin": spec.Bin, "version": detected, "auth": spec.Auth, "summary": spec.Summary,
+			"installed": installed, "executable": false, "status": "not_installed", "detail": ""}
+		if probed == nil {
+			item["status"], item["detail"] = "unknown", "Worker 尚未上报检测结果，请稍后点击「重新检测」"
+			items = append(items, item)
+			continue
+		}
 		switch {
-		case lookErr != nil:
+		case !installed:
 		case spec.Auth == "bytecloud" || spec.Auth == "bytecloud_jwt":
 			if !teamReady {
 				item["status"], item["detail"] = "team_login_required", "请先在「设置 → bytedcli」完成团队账号登录"
@@ -126,6 +139,63 @@ func (s *Service) InstalledCLIs(ctx context.Context) ([]Data, error) {
 	return items, nil
 }
 
+const cliRuntimeSetting = "clis:runtime"
+
+func readCLIRuntime(ctx context.Context, q DB) (Data, error) {
+	raw, err := one(ctx, q, "SELECT data FROM system_settings WHERE name=$1", cliRuntimeSetting)
+	if errors.Is(err, NotFound) {
+		return nil, nil
+	}
+	return raw, err
+}
+
+// RequestCLIProbe queues a Worker-side detection of installed CLIs (admin only).
+func (s *Service) RequestCLIProbe(ctx context.Context, tx pgx.Tx, a Actor) error {
+	if !a.Has("admin") {
+		return Forbidden
+	}
+	return enqueue(ctx, tx, "cli_probe", "cli-probe:manual:"+ID(), Data{}, 0)
+}
+
+// probeCLIs runs inside the Worker: it records which registered CLIs resolve on PATH
+// and the first line of their --version output. Nothing here needs credentials.
+func (s *Service) probeCLIs(ctx context.Context) error {
+	work, err := os.MkdirTemp("", "agentowl-probe-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(work)
+	items := Data{}
+	for _, spec := range cliSpecs {
+		fact := Data{"installed": false, "version": ""}
+		if bin, err := exec.LookPath(spec.Bin); err == nil {
+			fact["installed"] = true
+			ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			cmd := exec.CommandContext(ctx, bin, "--version")
+			cmd.Dir = work
+			cmd.Env = append([]string{"HOME=" + work, "TMPDIR=" + work, "CI=1", "PATH=" + os.Getenv("PATH"), "LANG=C.UTF-8"}, envPairs(spec.Env)...)
+			if raw, err := cmd.Output(); err == nil {
+				fact["version"] = boundedText(strings.TrimSpace(string(raw)), 120)
+			}
+			cancel()
+		}
+		items[spec.Name] = fact
+	}
+	return s.transaction(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO system_settings(name,data) VALUES($1,$2)
+			ON CONFLICT(name) DO UPDATE SET data=EXCLUDED.data,version=system_settings.version+1,updated_at=now()`, cliRuntimeSetting, JSON(Data{"items": items, "checked_at": time.Now().UTC().Format(time.RFC3339)}))
+		return err
+	})
+}
+
+func envPairs(m map[string]string) []string {
+	out := make([]string, 0, len(m))
+	for k, v := range m {
+		out = append(out, k+"="+v)
+	}
+	return out
+}
+
 // CLISettings backs GET /api/v1/settings/clis for administrators.
 func (s *Service) CLISettings(ctx context.Context, a Actor) (Data, error) {
 	if a.ID == "" {
@@ -139,7 +209,8 @@ func (s *Service) CLISettings(ctx context.Context, a Actor) (Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	return Data{"items": items, "policy_mode": mode, "policy_id": Str(policy, "id"), "skills_dir": os.Getenv("AGENTOWL_CHAT_SKILLS_DIR")}, nil
+	probed, _ := readCLIRuntime(ctx, s.DB)
+	return Data{"items": items, "policy_mode": mode, "policy_id": Str(policy, "id"), "checked_at": Str(probed, "checked_at")}, nil
 }
 
 // runChatCLI executes one read-only CLI invocation on behalf of the chat actor. Every
@@ -177,9 +248,7 @@ func (s *Service) runChatCLI(ctx context.Context, a Actor, name string, args []s
 	if helper := os.Getenv("BYTECLOUD_AUTH_RPC_BINARY"); filepath.IsAbs(helper) {
 		env = append(env, "BYTECLOUD_AUTH_RPC_BINARY="+helper)
 	}
-	for key, value := range spec.Env {
-		env = append(env, key+"="+value)
-	}
+	env = append(env, envPairs(spec.Env)...)
 	switch spec.Auth {
 	case "bytecloud", "bytecloud_jwt":
 		home, err := s.teamHomeReady(ctx)

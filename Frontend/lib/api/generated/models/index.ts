@@ -758,6 +758,10 @@ export interface ChatSessionList extends AdditionalDataHolder, Parsable {
 }
 export interface CliRuntime extends Parsable {
     /**
+     * The checked_at property
+     */
+    checkedAt?: string | null;
+    /**
      * The items property
      */
     items?: CliRuntimeItem[] | null;
@@ -769,10 +773,6 @@ export interface CliRuntime extends Parsable {
      * The policy_mode property
      */
     policyMode?: CliRuntime_policy_mode | null;
-    /**
-     * The skills_dir property
-     */
-    skillsDir?: string | null;
 }
 export type CliRuntime_policy_mode = (typeof CliRuntime_policy_modeObject)[keyof typeof CliRuntime_policy_modeObject];
 export interface CliRuntimeItem extends Parsable {
@@ -3002,10 +3002,10 @@ export function deserializeIntoChatSessionList(chatSessionList: Partial<ChatSess
 // @ts-ignore
 export function deserializeIntoCliRuntime(cliRuntime: Partial<CliRuntime> | undefined = {}) : Record<string, (node: ParseNode) => void> {
     return {
+        "checked_at": n => { cliRuntime.checkedAt = n.getStringValue(); },
         "items": n => { cliRuntime.items = n.getCollectionOfObjectValues<CliRuntimeItem>(createCliRuntimeItemFromDiscriminatorValue); },
         "policy_id": n => { cliRuntime.policyId = n.getStringValue(); },
         "policy_mode": n => { cliRuntime.policyMode = n.getEnumValue<CliRuntime_policy_mode>(CliRuntime_policy_modeObject); },
-        "skills_dir": n => { cliRuntime.skillsDir = n.getStringValue(); },
     }
 }
 /**
@@ -7114,10 +7114,10 @@ export function serializeChatSessionList(writer: SerializationWriter, chatSessio
 // @ts-ignore
 export function serializeCliRuntime(writer: SerializationWriter, cliRuntime: Partial<CliRuntime> | undefined | null = {}, isSerializingDerivedType: boolean = false) : void {
     if (!cliRuntime || isSerializingDerivedType) { return; }
+    writer.writeStringValue("checked_at", cliRuntime.checkedAt);
     writer.writeCollectionOfObjectValues<CliRuntimeItem>("items", cliRuntime.items, serializeCliRuntimeItem);
     writer.writeStringValue("policy_id", cliRuntime.policyId);
     writer.writeEnumValue<CliRuntime_policy_mode>("policy_mode", cliRuntime.policyMode);
-    writer.writeStringValue("skills_dir", cliRuntime.skillsDir);
 }
 /**
  * Serializes information the current object

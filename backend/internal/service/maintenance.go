@@ -41,6 +41,7 @@ func (s *Service) maintenance(ctx context.Context) error {
 		if _, e = tx.Exec(ctx, "DELETE FROM sessions WHERE expires_at<now() AND (refresh_expires_at IS NULL OR refresh_expires_at<now()); DELETE FROM lark_login_transactions WHERE expires_at<now(); DELETE FROM argos_diagnostics WHERE expires_at<now()"); e != nil {
 			return e
 		}
-		return nil
+		// Hourly: let the Worker report which registered CLIs are installed (read by the API).
+		return enqueue(ctx, tx, "cli_probe", fmt.Sprintf("cli-probe:%d", time.Now().Unix()/3600), Data{}, 0)
 	})
 }

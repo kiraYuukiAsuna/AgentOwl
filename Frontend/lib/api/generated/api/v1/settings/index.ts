@@ -6,7 +6,7 @@ import { AuthRequestBuilderRequestsMetadata, type AuthRequestBuilder } from './a
 // @ts-ignore
 import { BytedcliRequestBuilderRequestsMetadata, type BytedcliRequestBuilder } from './bytedcli/index.js';
 // @ts-ignore
-import { ClisRequestBuilderRequestsMetadata, type ClisRequestBuilder } from './clis/index.js';
+import { ClisRequestBuilderNavigationMetadata, ClisRequestBuilderRequestsMetadata, type ClisRequestBuilder } from './clis/index.js';
 // @ts-ignore
 import { ExecutionRequestBuilderRequestsMetadata, type ExecutionRequestBuilder } from './execution/index.js';
 // @ts-ignore
@@ -61,6 +61,7 @@ export const SettingsRequestBuilderNavigationMetadata: Record<Exclude<keyof Sett
     },
     clis: {
         requestsMetadata: ClisRequestBuilderRequestsMetadata,
+        navigationMetadata: ClisRequestBuilderNavigationMetadata,
     },
     execution: {
         requestsMetadata: ExecutionRequestBuilderRequestsMetadata,

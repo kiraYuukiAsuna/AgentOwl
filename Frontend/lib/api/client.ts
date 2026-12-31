@@ -378,6 +378,7 @@ export const api = {
   larkCli: () => resource().settings.larkCli.get(),
   workspaceCLI: () => resource().settings.bytedcli.get(),
   cliRuntime: () => resource().settings.clis.get(),
+  probeCliRuntime: () => resource().settings.clis.probe.post(),
   manageWorkspaceCLI: (body: WorkspaceCLIAction) => resource().settings.bytedcli.post(body),
   manageLarkCli: (action: "check" | "update", targetVersion?: string) =>
     resource().settings.larkCli.post({ action, targetVersion }),

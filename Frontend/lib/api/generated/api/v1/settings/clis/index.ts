@@ -4,12 +4,18 @@
 // @ts-ignore
 import { createCliRuntimeFromDiscriminatorValue, createProblemFromDiscriminatorValue, type CliRuntime, type Problem } from '../../../../models/index.js';
 // @ts-ignore
-import { type BaseRequestBuilder, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
+import { ProbeRequestBuilderRequestsMetadata, type ProbeRequestBuilder } from './probe/index.js';
+// @ts-ignore
+import { type BaseRequestBuilder, type KeysToExcludeForNavigationMetadata, type NavigationMetadata, type Parsable, type ParsableFactory, type RequestConfiguration, type RequestInformation, type RequestsMetadata } from '@microsoft/kiota-abstractions';
 
 /**
  * Builds and executes requests for operations under /api/v1/settings/clis
  */
 export interface ClisRequestBuilder extends BaseRequestBuilder<ClisRequestBuilder> {
+    /**
+     * The probe property
+     */
+    get probe(): ProbeRequestBuilder;
     /**
      * @param requestConfiguration Configuration for the request such as headers, query parameters, and middleware options.
      * @returns {Promise<CliRuntime>}
@@ -26,6 +32,14 @@ export interface ClisRequestBuilder extends BaseRequestBuilder<ClisRequestBuilde
  * Uri template for the request builder.
  */
 export const ClisRequestBuilderUriTemplate = "{+baseurl}/api/v1/settings/clis";
+/**
+ * Metadata for all the navigation properties in the request builder.
+ */
+export const ClisRequestBuilderNavigationMetadata: Record<Exclude<keyof ClisRequestBuilder, KeysToExcludeForNavigationMetadata>, NavigationMetadata> = {
+    probe: {
+        requestsMetadata: ProbeRequestBuilderRequestsMetadata,
+    },
+};
 /**
  * Metadata for all the requests in the request builder.
  */
