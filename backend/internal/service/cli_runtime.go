@@ -95,12 +95,9 @@ func (s *Service) InstalledCLIs(ctx context.Context) ([]Data, error) {
 		return nil, err
 	}
 	probed, _ := readCLIRuntime(ctx, s.DB)
-	teamReady := Str(st, "status") == "ready" && !teamLoginPending(st)
-	if profile := Str(st, "profile"); teamReady {
-		if fi, e := os.Lstat(s.teamHome(profile)); e != nil || !fi.IsDir() || fi.Mode().Perm()&0077 != 0 {
-			teamReady = false
-		}
-	}
+	// The profile directory only exists in the Worker volume, so its usability comes
+	// from the Worker's probe rather than a filesystem check in the API process.
+	teamReady := Str(st, "status") == "ready" && !teamLoginPending(st) && Bool(probed, "team_home_ready")
 	mode, _, err := s.evaluatePolicy(ctx, s.DB, "chat_cli", Data{})
 	if err != nil {
 		return nil, err
@@ -165,6 +162,10 @@ func (s *Service) probeCLIs(ctx context.Context) error {
 		return err
 	}
 	defer os.RemoveAll(work)
+	teamHomeReady := false
+	if _, err := s.teamHomeReady(ctx); err == nil {
+		teamHomeReady = true
+	}
 	items := Data{}
 	for _, spec := range cliSpecs {
 		fact := Data{"installed": false, "version": ""}
@@ -183,7 +184,7 @@ func (s *Service) probeCLIs(ctx context.Context) error {
 	}
 	return s.transaction(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `INSERT INTO system_settings(name,data) VALUES($1,$2)
-			ON CONFLICT(name) DO UPDATE SET data=EXCLUDED.data,version=system_settings.version+1,updated_at=now()`, cliRuntimeSetting, JSON(Data{"items": items, "checked_at": time.Now().UTC().Format(time.RFC3339)}))
+			ON CONFLICT(name) DO UPDATE SET data=EXCLUDED.data,version=system_settings.version+1,updated_at=now()`, cliRuntimeSetting, JSON(Data{"items": items, "team_home_ready": teamHomeReady, "checked_at": time.Now().UTC().Format(time.RFC3339)}))
 		return err
 	})
 }

@@ -94,10 +94,14 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 		}
 	}
 	// Simulate the Worker's probe result: meegle present, bytedcli absent.
+	// A ready team login (its profile directory is a Worker-side fact covered by team_home_ready).
+	if _, err = s.DB.Exec(ctx, `INSERT INTO system_settings(name,data) VALUES($1,$2)`, bytedWorkspace, JSON(Data{"status": "ready", "profile": ID(), "account": "team@example.test"})); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = s.DB.Exec(ctx, `INSERT INTO system_settings(name,data) VALUES($1,$2)`, cliRuntimeSetting, JSON(Data{"items": Data{
 		"meegle": Data{"installed": true, "version": "Meegle CLI 1.0.31"}, "bytedcli": Data{"installed": false, "version": ""},
 		"dev-cli": Data{"installed": true, "version": "devcli version 0.1.9"},
-	}, "checked_at": "2026-12-31T00:00:00Z"})); err != nil {
+	}, "team_home_ready": true, "checked_at": "2026-12-31T00:00:00Z"})); err != nil {
 		t.Fatal(err)
 	}
 	items, err = s.InstalledCLIs(ctx)
@@ -115,8 +119,8 @@ func TestChatCLIToolGatedByPolicyAndAuth(t *testing.T) {
 				t.Fatalf("bytedcli should require the team login, got %s", Str(item, "status"))
 			}
 		case "dev-cli":
-			if Str(item, "status") != "team_login_required" {
-				t.Fatalf("installed bytecloud CLI should require the team login, got %s", Str(item, "status"))
+			if Str(item, "status") != "ready" || !Bool(item, "executable") {
+				t.Fatalf("installed bytecloud CLI with team login and auto policy should be ready, got %s", Str(item, "status"))
 			}
 		}
 	}
